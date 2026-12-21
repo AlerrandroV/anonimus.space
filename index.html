@@ -144,21 +144,9 @@
 		});
 	</script>
 	<script type="module">
-		import { initializeApp } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-app.js";
-		import { getDatabase, ref, onValue, onDisconnect, set, push } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
-		const firebaseConfig = {
-			apiKey: "AIzaSyD7ov1b8hi9vrWiNqGxIUlAbZKtvlt2IY0",
-			authDomain: "anonimus-27c23.firebaseapp.com",
-			databaseURL: "https://anonimus-27c23-default-rtdb.firebaseio.com",
-			projectId: "anonimus-27c23",
-			storageBucket: "anonimus-27c23.firebasestorage.app",
-			messagingSenderId: "471469525714",
-			appId: "1:471469525714:web:a93469102b6b89c18d7b0b"
-		};
+		import { ref, onValue, onDisconnect, set } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
+		import { db, entrar } from "./firebase.js";
 
-		const app = initializeApp(firebaseConfig);
-		const db = getDatabase(app); // Inicializa o banco
-		
 		// 1. Pegamos a referência do número na tela
 		const countDisplay = document.getElementById('online-count');
 		
@@ -167,7 +155,8 @@
 		const connectedRef = ref(db, '.info/connected'); // Variável especial do Firebase que diz se VOCÊ está com internet
 		
 		// 3. Cria um espaço único para o usuário atual
-		const mySessionRef = push(onlineUsersRef);
+		// (o login anônimo dá um uid, e as regras só deixam cada um mexer no seu)
+		const mySessionRef = ref(db, `usuarios_online/${await entrar()}`);
 		
 		// 4. Monitora a própria conexão do usuário
 		onValue(connectedRef, (snap) => {

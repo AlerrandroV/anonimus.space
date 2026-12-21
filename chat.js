@@ -1,223 +1,33 @@
-// chat.js - Versão com Sincronização Atômica de Perfil
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-app.js";
-import { getDatabase, ref, set, update, push, onValue, get, remove, onChildAdded, onDisconnect, query, limitToFirst } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
-
-const firebaseConfig = {
-	apiKey: "AIzaSyD7ov1b8hi9vrWiNqGxIUlAbZKtvlt2IY0",
-	authDomain: "anonimus-27c23.firebaseapp.com",
-	databaseURL: "https://anonimus-27c23-default-rtdb.firebaseio.com",
-	projectId: "anonimus-27c23",
-	storageBucket: "anonimus-27c23.firebasestorage.app",
-	messagingSenderId: "471469525714",
-	appId: "1:471469525714:web:a93469102b6b89c18d7b0b",
-	measurementId: "G-XL8PYVHSMM"
-};
-
-const app = initializeApp(firebaseConfig);
-const db = getDatabase(app);
-
-const rtcConfig = {
-	iceServers: [
-		{ urls: 'stun:stun.l.google.com:19302' },
-		{ urls: 'stun:stun1.l.google.com:19302' }
-	]
-};
-
-let peerConnection;
-let dataChannel;
-let currentRoomId = null;
-let partnerData = null;
+// chat.js - Interface do chat. O pareamento e a conexão ficam em conexao.js.
+import { procurar, encerrar, enviar, conectado } from "./conexao.js";
 
 const myDataStr = sessionStorage.getItem('anonimus_my_data');
 if (!myDataStr) window.location.href = 'index.html';
 const myData = JSON.parse(myDataStr);
 
-const roomsRef = ref(db, 'rooms');
-const myGender = myData.gender || 'neutro';
-const myInterest = myData.interest || 'neutro';
-
-// ==========================================
-// 1. MATCHMAKING
-// ==========================================
-async function findMatch() {
-	setStatus("Procurando alguém...");
-
-	// Se meu interesse é "tanto faz", procuro em todas as pastas de gênero.
-	// Caso contrário, procuro só na pasta do gênero que eu quero.
-	const gendersToSearch = myInterest === 'neutro'
-		? ['masculino', 'feminino', 'neutro']
-		: [myInterest];
-
-	for (const targetGender of gendersToSearch) {
-		const folderRef = ref(db, `fila_de_espera/${targetGender}`);
-		const folderQuery = query(folderRef, limitToFirst(20));
-		const snapshot = await get(folderQuery);
-
-		if (!snapshot.exists()) continue;
-
-		const entries = snapshot.val();
-
-		for (const partnerKey of Object.keys(entries)) {
-			const partnerInfo = entries[partnerKey];
-			const partnerInterest = partnerInfo.interest || 'neutro';
-
-			// Compatibilidade mútua: o parceiro precisa aceitar "tanto faz"
-			// ou ter interesse justamente no meu gênero.
-			const isCompatible = partnerInterest === 'neutro' || partnerInterest === myGender;
-
-			if (isCompatible) {
-				currentRoomId = partnerInfo.roomId;
-				partnerData = partnerInfo;
-
-				await remove(ref(db, `fila_de_espera/${targetGender}/${partnerKey}`));
-				joinRoom(currentRoomId, partnerInfo);
-				return;
-			}
-		}
+const eventosDaConexao = {
+	aoProcurar: () => setSearchingUI(),
+	aoConectar: (perfil, modo) => {
+		console.log(`Conectado (${modo === 'p2p' ? 'direto, P2P' : 'relay cifrado'})`);
+		setPartnerUI(perfil);
+	},
+	aoReceber: handleIncomingData,
+	aoDesconectar: () => setDisconnectedUI("Desconectado. Pule para achar outro."),
+	aoFalhar: (erro) => {
+		console.error('Falha ao conectar:', erro);
+		setDisconnectedUI("Não foi possível conectar. Pule para tentar de novo.");
 	}
-
-	// Ninguém compatível na fila agora: crio minha própria sala e espero
-	const newRoomRef = push(roomsRef);
-	currentRoomId = newRoomRef.key;
-	createRoom(currentRoomId);
-}
-
-// ==========================================
-// 2. WEBRTC: CALLER (CRIADOR DA SALA)
-// ==========================================
-async function createRoom(roomId) {
-	peerConnection = new RTCPeerConnection(rtcConfig);
-
-	dataChannel = peerConnection.createDataChannel('chat_anonimus');
-	setupDataChannel();
-
-	const callerCandidatesRef = ref(db, `rooms/${roomId}/callerCandidates`);
-	peerConnection.addEventListener('icecandidate', event => {
-		if (event.candidate) push(callerCandidatesRef, event.candidate.toJSON());
-	});
-
-	const offer = await peerConnection.createOffer();
-	await peerConnection.setLocalDescription(offer);
-
-	const roomRef = ref(db, `rooms/${roomId}`);
-	await set(roomRef, {
-		offer: { type: offer.type, sdp: offer.sdp },
-		callerInfo: myData
-	});
-
-	const myQueueRef = push(ref(db, `fila_de_espera/${myGender}`));
-	await set(myQueueRef, { roomId: roomId, ...myData });
-
-	onDisconnect(roomRef).remove();
-	onDisconnect(myQueueRef).remove();
-
-	onValue(roomRef, snap => {
-		const data = snap.val();
-		if (!data) return;
-
-		if (data.calleeInfo) {
-			partnerData = data.calleeInfo;
-			if (dataChannel && dataChannel.readyState === 'open') {
-				setPartnerUI(partnerData);
-			}
-		}
-
-		if (data.answer && !peerConnection.currentRemoteDescription) {
-			peerConnection.setRemoteDescription(new RTCSessionDescription(data.answer));
-			setStatus("Conectando...");
-		}
-	});
-
-	onChildAdded(ref(db, `rooms/${roomId}/calleeCandidates`), data => {
-		peerConnection.addIceCandidate(new RTCIceCandidate(data.val()));
-	});
-}
-
-// ==========================================
-// 3. WEBRTC: CALLEE (QUEM ENTRA NA SALA)
-// ==========================================
-async function joinRoom(roomId, partnerInfo) {
-	peerConnection = new RTCPeerConnection(rtcConfig);
-
-	peerConnection.addEventListener('datachannel', event => {
-		dataChannel = event.channel;
-		setupDataChannel();
-	});
-
-	const calleeCandidatesRef = ref(db, `rooms/${roomId}/calleeCandidates`);
-	peerConnection.addEventListener('icecandidate', event => {
-		if (event.candidate) push(calleeCandidatesRef, event.candidate.toJSON());
-	});
-
-	const roomRef = ref(db, `rooms/${roomId}`);
-	const roomSnap = await get(roomRef);
-	const roomData = roomSnap.val();
-	
-	if (!roomData || !roomData.offer) {
-		setStatus("Erro ao conectar. Pulando...");
-		setTimeout(skipPartner, 1500);
-		return;
-	}
-
-	await peerConnection.setRemoteDescription(new RTCSessionDescription(roomData.offer));
-
-	const answer = await peerConnection.createAnswer();
-	await peerConnection.setLocalDescription(answer);
-
-	await update(ref(db, `rooms/${roomId}`), {
-		answer: { type: answer.type, sdp: answer.sdp },
-		calleeInfo: myData
-	});
-
-	setStatus("Conectando...");
-
-	onChildAdded(ref(db, `rooms/${roomId}/callerCandidates`), data => {
-		peerConnection.addIceCandidate(new RTCIceCandidate(data.val()));
-	});
-}
-
-// ==========================================
-// 4. TÚNEL P2P E MENSAGERIA
-// ==========================================
-function setupDataChannel() {
-	dataChannel.onopen = () => {
-		console.log("CONEXÃO P2P ESTABELECIDA! 🚀");
-		
-		if (partnerData) {
-			setPartnerUI(partnerData);
-		} else {
-			let checkCount = 0;
-			const timer = setInterval(() => {
-				checkCount++;
-				if (partnerData) {
-					setPartnerUI(partnerData);
-					clearInterval(timer);
-				} else if (checkCount > 10) {
-					setPartnerName("Anônimo");
-					clearInterval(timer);
-				}
-			}, 200);
-		}
-
-		setTimeout(() => {
-			if (currentRoomId) remove(ref(db, `rooms/${currentRoomId}`));
-		}, 2000);
-	};
-
-	dataChannel.onclose = () => {
-		setDisconnectedUI("Desconectado. Pule para achar outro.");
-	};
-
-	dataChannel.onmessage = (event) => {
-		handleIncomingData(event.data);
-	};
-}
+};
 
 // ==========================================
 // 4.1 PROTOCOLO DE MENSAGENS (texto + áudio + imagem em chunks)
 // ==========================================
 const incomingAudioBuffers = {};
 const incomingImageBuffers = {};
+const MAX_CHUNKS = 1000; // ~16 MB: impede o parceiro de esgotar a memória da aba
+
+const validChunkCount = n => Number.isInteger(n) && n > 0 && n <= MAX_CHUNKS;
+const validChunk = (buf, p) => Number.isInteger(p.index) && p.index >= 0 && p.index < buf.chunks.length && typeof p.data === 'string';
 
 function handleIncomingData(raw) {
 	let payload;
@@ -226,24 +36,26 @@ function handleIncomingData(raw) {
 	} catch (err) {
 		return; // mensagem em formato inesperado
 	}
+	if (!payload || typeof payload !== 'object') return;
 
 	switch (payload.type) {
 		case 'text':
-			printMessage(payload.text, 'received');
+			if (typeof payload.text === 'string') printMessage(payload.text, 'received');
 			break;
 
 		case 'audio-start':
+			if (!validChunkCount(payload.totalChunks)) return;
 			incomingAudioBuffers[payload.id] = {
 				chunks: new Array(payload.totalChunks),
 				duration: payload.duration,
-				peaks: payload.peaks,
+				peaks: Array.isArray(payload.peaks) ? payload.peaks.slice(0, WAVE_BAR_COUNT) : [],
 				mimeType: payload.mimeType || 'audio/webm'
 			};
 			break;
 
 		case 'audio-chunk': {
 			const buf = incomingAudioBuffers[payload.id];
-			if (!buf) return;
+			if (!buf || !validChunk(buf, payload)) return;
 			buf.chunks[payload.index] = payload.data;
 			break;
 		}
@@ -260,6 +72,7 @@ function handleIncomingData(raw) {
 		}
 
 		case 'image-start':
+			if (!validChunkCount(payload.totalChunks)) return;
 			incomingImageBuffers[payload.id] = {
 				chunks: new Array(payload.totalChunks),
 				caption: payload.caption || '',
@@ -269,7 +82,7 @@ function handleIncomingData(raw) {
 
 		case 'image-chunk': {
 			const buf = incomingImageBuffers[payload.id];
-			if (!buf) return;
+			if (!buf || !validChunk(buf, payload)) return;
 			buf.chunks[payload.index] = payload.data;
 			break;
 		}
@@ -307,13 +120,13 @@ function blobToBase64(blob) {
 const CHUNK_SIZE = 16000; // caracteres de base64 por pacote enviado (áudio e imagem)
 
 async function sendAudioOverDataChannel(blob, duration, peaks) {
-	if (!dataChannel || dataChannel.readyState !== 'open') return;
+	if (!conectado()) return;
 
 	const base64 = await blobToBase64(blob);
 	const id = `audio_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 	const totalChunks = Math.ceil(base64.length / CHUNK_SIZE);
 
-	dataChannel.send(JSON.stringify({
+	enviar(JSON.stringify({
 		type: 'audio-start',
 		id,
 		duration,
@@ -324,20 +137,20 @@ async function sendAudioOverDataChannel(blob, duration, peaks) {
 
 	for (let i = 0; i < totalChunks; i++) {
 		const chunk = base64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-		dataChannel.send(JSON.stringify({ type: 'audio-chunk', id, index: i, data: chunk }));
+		enviar(JSON.stringify({ type: 'audio-chunk', id, index: i, data: chunk }));
 	}
 
-	dataChannel.send(JSON.stringify({ type: 'audio-end', id }));
+	enviar(JSON.stringify({ type: 'audio-end', id }));
 }
 
 function sendImageOverDataChannel(dataUrl, caption, mimeType) {
-	if (!dataChannel || dataChannel.readyState !== 'open') return;
+	if (!conectado()) return;
 
 	const base64 = dataUrl.split(',')[1];
 	const id = `image_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 	const totalChunks = Math.ceil(base64.length / CHUNK_SIZE);
 
-	dataChannel.send(JSON.stringify({
+	enviar(JSON.stringify({
 		type: 'image-start',
 		id,
 		caption: caption || '',
@@ -347,10 +160,10 @@ function sendImageOverDataChannel(dataUrl, caption, mimeType) {
 
 	for (let i = 0; i < totalChunks; i++) {
 		const chunk = base64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-		dataChannel.send(JSON.stringify({ type: 'image-chunk', id, index: i, data: chunk }));
+		enviar(JSON.stringify({ type: 'image-chunk', id, index: i, data: chunk }));
 	}
 
-	dataChannel.send(JSON.stringify({ type: 'image-end', id }));
+	enviar(JSON.stringify({ type: 'image-end', id }));
 }
 
 const chatInput = document.getElementById('chatInputMessage');
@@ -387,8 +200,7 @@ document.getElementById('btnActionChat').addEventListener('click', () => {
 
 	const msg = chatInput.value.trim();
 
-	if (msg && dataChannel && dataChannel.readyState === 'open') {
-		dataChannel.send(JSON.stringify({ type: 'text', text: msg }));
+	if (msg && enviar(JSON.stringify({ type: 'text', text: msg }))) {
 		printMessage(msg, 'sent');
 		chatInput.value = '';
 		autoResizeTextarea();
@@ -529,6 +341,7 @@ function renderImagePreviewTray() {
 }
 
 function sendPendingImages() {
+	if (!conectado()) return; // mantém as imagens até ter alguém do outro lado
 	const caption = chatInput.value.trim();
 	const imagesToSend = pendingImages;
 
@@ -781,7 +594,7 @@ function stopMediaStream() {
 btnRecSend.addEventListener('click', finishAndSendRecording);
 
 function finishAndSendRecording() {
-	if (!mediaRecorder) return;
+	if (!mediaRecorder || !conectado()) return;
 	if (previewAudioEl) { discardPreviewAudio(); }
 
 	const durationSeconds = Math.max(1, Math.round(recordingElapsedMs / 1000));
@@ -1194,10 +1007,6 @@ function setDisconnectedUI(statusText) {
 	setStatus(statusText, 'person_cancel');
 }
 
-function setPartnerName(name) {
-	document.getElementById('chatTargetName').innerText = name;
-}
-
 function setSearchingUI() {
 	const headerInfo = document.querySelector('.chat-header-info');
 	headerInfo.classList.add('is-searching'); // Liga as animações CSS
@@ -1216,12 +1025,12 @@ function setPartnerUI(partnerInfo) {
 	const headerInfo = document.querySelector('.chat-header-info');
 	headerInfo.classList.remove('is-searching'); // Desliga as animações imediatamente
 	
-	document.getElementById('chatTargetName').innerText = partnerInfo.name || "Anônimo";
+	document.getElementById('chatTargetName').innerText = String(partnerInfo.name || "Anônimo").slice(0, 40);
 	setGenderIcon(partnerInfo.gender);
 	
 	const fallbackIcon = document.getElementById('chatTargetIconFallback');
 	
-	if (partnerInfo.avatar && partnerInfo.avatar.startsWith('data:image')) {
+	if (typeof partnerInfo.avatar === 'string' && partnerInfo.avatar.startsWith('data:image')) {
 		const avatarImg = document.getElementById('chatTargetAvatar');
 		avatarImg.src = partnerInfo.avatar;
 		avatarImg.style.display = 'block';
@@ -1277,21 +1086,12 @@ function printMessage(text, type) {
 }
 
 function skipPartner() {
-	if (peerConnection) {
-		peerConnection.close();
-		peerConnection = null;
-	}
-	
-	if (currentRoomId) {
-		remove(ref(db, `rooms/${currentRoomId}`));
-		currentRoomId = null;
-	}
-	
-	partnerData = null;
-	document.getElementById('chatMessagesArea').innerHTML = ''; 
-	setSearchingUI(); 
-	findMatch(); 
+	document.getElementById('chatMessagesArea').innerHTML = '';
+	procurar(myData, eventosDaConexao);
 }
 
-document.addEventListener('DOMContentLoaded', findMatch);
 document.getElementById('btnSkip').addEventListener('click', skipPartner);
+window.addEventListener('pagehide', encerrar); // avisa o parceiro na hora
+window.addEventListener('pageshow', e => { if (e.persisted) skipPartner(); });
+
+skipPartner();
