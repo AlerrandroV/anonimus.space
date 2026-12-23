@@ -12,12 +12,35 @@ const eventosDaConexao = {
 		setPartnerUI(perfil);
 	},
 	aoReceber: handleIncomingData,
-	aoDesconectar: () => setDisconnectedUI("Desconectado. Pule para achar outro."),
+	aoDesconectar: () => setEndedUI('Desconectado', 'A outra pessoa saiu da conversa.'),
 	aoFalhar: (erro) => {
 		console.error('Falha ao conectar:', erro);
-		setDisconnectedUI("Não foi possível conectar. Pule para tentar de novo.");
+		setEndedUI('Sem conexão', 'Não foi possível conectar. Verifique sua internet e tente de novo.');
 	}
 };
+
+// Troca o desenho de um botão pelo símbolo de mesmo nome em icones.svg.
+function setIcon(el, name) {
+	el.querySelector('use').setAttribute('href', `icones.svg#${name}`);
+}
+
+function createIconButton(name, label) {
+	const btn = document.createElement('button');
+	btn.type = 'button';
+	btn.className = 'botao-icone';
+	btn.setAttribute('aria-label', label);
+	btn.innerHTML = `<svg class="icone" aria-hidden="true"><use href="icones.svg#${name}"/></svg>`;
+	return btn;
+}
+
+let avisoTimer = null;
+function avisar(texto) {
+	const el = document.getElementById('aviso');
+	el.hidden = false;
+	el.textContent = texto;
+	clearTimeout(avisoTimer);
+	avisoTimer = setTimeout(() => { el.hidden = true; }, 4000);
+}
 
 // ==========================================
 // 4.1 PROTOCOLO DE MENSAGENS (texto + áudio + imagem em chunks)
@@ -167,22 +190,26 @@ function sendImageOverDataChannel(dataUrl, caption, mimeType) {
 }
 
 const chatInput = document.getElementById('chatInputMessage');
-const actionIcon = document.getElementById('actionIcon');
+const btnActionChat = document.getElementById('btnActionChat');
 const MAX_LINES = 5;
 
 function autoResizeTextarea() {
 	chatInput.style.height = 'auto';
 	const lineHeight = parseFloat(getComputedStyle(chatInput).lineHeight);
 	const maxHeight = lineHeight * MAX_LINES;
-	const newHeight = Math.min(chatInput.scrollHeight, maxHeight);
+	const style = getComputedStyle(chatInput);
+	const extra = chatInput.offsetHeight - chatInput.clientHeight; // bordas
+	const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+	const newHeight = Math.min(chatInput.scrollHeight, maxHeight + padding) + extra;
 
 	chatInput.style.height = `${newHeight}px`;
-	chatInput.style.overflowY = chatInput.scrollHeight > maxHeight ? 'auto' : 'hidden';
+	chatInput.style.overflowY = chatInput.scrollHeight > maxHeight + padding ? 'auto' : 'hidden';
 }
 
 function updateActionIcon() {
 	const hasContent = chatInput.value.trim() !== '' || pendingImages.length > 0;
-	actionIcon.innerText = hasContent ? 'send' : 'mic';
+	setIcon(btnActionChat, hasContent ? 'send-horizontal' : 'mic');
+	btnActionChat.setAttribute('aria-label', hasContent ? 'Enviar mensagem' : 'Gravar áudio');
 }
 
 chatInput.addEventListener('input', () => {
@@ -190,8 +217,15 @@ chatInput.addEventListener('input', () => {
 	updateActionIcon();
 });
 
-document.getElementById('btnActionChat').addEventListener('click', () => {
-	if (recordingState !== 'idle') return; // evita interferência do 'click' pós-toque longo
+// Com teclado físico, Enter envia e Shift+Enter quebra a linha. No celular, Enter quebra a linha.
+chatInput.addEventListener('keydown', (e) => {
+	if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !matchMedia('(pointer: fine)').matches) return;
+	e.preventDefault();
+	if (chatInput.value.trim() !== '' || pendingImages.length > 0) btnActionChat.click();
+});
+
+btnActionChat.addEventListener('click', () => {
+	if (recordingState !== 'idle') return;
 
 	if (pendingImages.length > 0) {
 		sendPendingImages();
@@ -199,14 +233,17 @@ document.getElementById('btnActionChat').addEventListener('click', () => {
 	}
 
 	const msg = chatInput.value.trim();
+	if (!msg) {
+		startRecording();
+		return;
+	}
 
-	if (msg && enviar(JSON.stringify({ type: 'text', text: msg }))) {
+	if (enviar(JSON.stringify({ type: 'text', text: msg }))) {
 		printMessage(msg, 'sent');
 		chatInput.value = '';
 		autoResizeTextarea();
 		updateActionIcon();
 	}
-	// Toque curto com campo vazio: não faz nada (é preciso segurar para gravar)
 });
 
 // ==========================================
@@ -257,6 +294,7 @@ chatScreenEl.addEventListener('drop', (e) => {
 async function handleSelectedFiles(fileList) {
 	const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
 	const availableSlots = MAX_PENDING_IMAGES - pendingImages.length;
+	if (files.length > availableSlots) avisar(`Dá para enviar até ${MAX_PENDING_IMAGES} imagens por vez.`);
 	if (availableSlots <= 0) return;
 
 	const filesToAdd = files.slice(0, availableSlots);
@@ -323,12 +361,11 @@ function renderImagePreviewTray() {
 
 		const img = document.createElement('img');
 		img.src = item.dataUrl;
+		img.alt = 'Imagem a enviar';
 		card.appendChild(img);
 
-		const removeBtn = document.createElement('button');
-		removeBtn.type = 'button';
+		const removeBtn = createIconButton('x', 'Remover imagem');
 		removeBtn.className = 'image-preview-remove';
-		removeBtn.textContent = '×';
 		removeBtn.addEventListener('click', () => {
 			pendingImages = pendingImages.filter(i => i.id !== item.id);
 			renderImagePreviewTray();
@@ -372,13 +409,11 @@ const btnRecCancel = document.getElementById('btnRecCancel');
 const btnRecToggle = document.getElementById('btnRecToggle');
 const btnRecSend = document.getElementById('btnRecSend');
 
-const HOLD_THRESHOLD_MS = 350;
 const MAX_RECORDING_MS = 20000;
 const WAVE_BAR_COUNT = 28; // usado só na waveform da bolha de mensagem já enviada
 const REC_WAVE_BAR_WIDTH = 3; // precisa bater com .wave-bar { width: 3px } no CSS
 const REC_WAVE_BAR_GAP = 2;   // precisa bater com o gap de .rec-waveform no CSS
 
-let holdTimer = null;
 let mediaRecorder = null;
 let mediaStream = null;
 let audioChunks = [];
@@ -394,24 +429,28 @@ let totalWaveBars = 0;
 let waveBarsAdded = 0;
 let peakSinceLastBar = 0;
 
-// --- Início por toque longo ---
-document.getElementById('btnActionChat').addEventListener('pointerdown', () => {
-	if (chatInput.value.trim() !== '') return; // só grava quando o ícone é o de mic
-	holdTimer = setTimeout(startRecording, HOLD_THRESHOLD_MS);
-});
-
-['pointerup', 'pointerleave', 'pointercancel'].forEach(evt => {
-	document.getElementById('btnActionChat').addEventListener(evt, () => {
-		clearTimeout(holdTimer);
-	});
-});
+let requestingMic = false;
 
 async function startRecording() {
+	if (requestingMic || !conectado()) return;
+	if (!navigator.mediaDevices || !window.MediaRecorder) {
+		avisar('Este navegador não grava áudio.');
+		return;
+	}
+	requestingMic = true;
 	try {
 		mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
 	} catch (err) {
 		console.error('Não foi possível acessar o microfone:', err);
-		alert('Não foi possível acessar o microfone. Verifique as permissões.');
+		avisar('Não foi possível acessar o microfone. Verifique as permissões.');
+		return;
+	} finally {
+		requestingMic = false;
+	}
+
+	// A conversa pode ter acabado enquanto o navegador pedia permissão.
+	if (!conectado()) {
+		stopMediaStream();
 		return;
 	}
 
@@ -487,9 +526,9 @@ btnRecToggle.addEventListener('click', () => {
 function updateRecordingUIState() {
 	const isPaused = recordingState === 'paused';
 	recordingRow1.classList.toggle('state-paused', isPaused);
-	btnRecPlayPause.style.display = isPaused ? 'inline-flex' : 'none';
+	btnRecPlayPause.style.display = isPaused ? 'grid' : 'none';
 	btnRecToggle.textContent = isPaused ? 'Continuar gravação' : 'Pausar gravação';
-	if (isPaused) setPreviewIcon('play_arrow');
+	if (isPaused) setPreviewIcon('play');
 }
 
 // --- Preview do que já foi gravado (só disponível pausado) ---
@@ -504,7 +543,7 @@ btnRecPlayPause.addEventListener('click', () => {
 			setPreviewIcon('pause');
 		} else {
 			previewAudioEl.pause();
-			setPreviewIcon('play_arrow');
+			setPreviewIcon('play');
 		}
 		return;
 	}
@@ -515,7 +554,7 @@ btnRecPlayPause.addEventListener('click', () => {
 
 	previewAudioEl.addEventListener('timeupdate', updatePreviewProgress);
 	previewAudioEl.addEventListener('ended', () => {
-		setPreviewIcon('play_arrow');
+		setPreviewIcon('play');
 		resetPreviewProgress();
 	});
 
@@ -561,9 +600,9 @@ function discardPreviewAudio() {
 	resetPreviewProgress();
 }
 
-function setPreviewIcon(iconName) {
-	const icon = btnRecPlayPause.querySelector('md-icon');
-	if (icon) icon.textContent = iconName;
+function setPreviewIcon(name) {
+	setIcon(btnRecPlayPause, name);
+	btnRecPlayPause.setAttribute('aria-label', name === 'pause' ? 'Pausar gravação' : 'Ouvir gravação');
 }
 
 // --- Cancelar ---
@@ -733,15 +772,16 @@ async function computeWaveformPeaks(blob, barCount) {
 
 // --- Renderização da bolha de mensagem de áudio ---
 function printAudioMessage({ url, duration, peaks }, type) {
-	const area = document.getElementById('chatMessagesArea');
 	const bubble = document.createElement('div');
 	bubble.className = `message-bubble audio-bubble ${type}`;
 
 	const audioEl = new Audio(url);
 
-	const playBtn = document.createElement('button');
-	playBtn.className = 'audio-play-btn';
-	playBtn.innerHTML = '<md-icon>play_arrow</md-icon>';
+	const playBtn = createIconButton('play', 'Ouvir áudio');
+	const setPlaying = (playing) => {
+		setIcon(playBtn, playing ? 'pause' : 'play');
+		playBtn.setAttribute('aria-label', playing ? 'Pausar áudio' : 'Ouvir áudio');
+	};
 
 	const timer = document.createElement('span');
 	timer.className = 'audio-timer';
@@ -756,13 +796,10 @@ function printAudioMessage({ url, duration, peaks }, type) {
 		waveform.appendChild(bar);
 	});
 
-	const restartBtn = document.createElement('button');
-	restartBtn.className = 'audio-restart-btn';
-	restartBtn.innerHTML = '<md-icon>skip_previous</md-icon>';
+	const restartBtn = createIconButton('rotate-ccw', 'Ouvir do início');
 
 	bubble.append(playBtn, timer, waveform, restartBtn);
-	area.appendChild(bubble);
-	area.scrollTop = area.scrollHeight;
+	addBubble(bubble);
 
 	playBtn.addEventListener('click', () => {
 		if (audioEl.paused) audioEl.play();
@@ -775,15 +812,15 @@ function printAudioMessage({ url, duration, peaks }, type) {
 	});
 
 	audioEl.addEventListener('play', () => {
-		playBtn.querySelector('md-icon').textContent = 'pause';
+		setPlaying(true);
 	});
 
 	audioEl.addEventListener('pause', () => {
-		playBtn.querySelector('md-icon').textContent = 'play_arrow';
+		setPlaying(false);
 	});
 
 	audioEl.addEventListener('ended', () => {
-		playBtn.querySelector('md-icon').textContent = 'play_arrow';
+		setPlaying(false);
 		timer.textContent = `${duration}"`;
 		waveform.querySelectorAll('.wave-bar').forEach(bar => bar.classList.remove('played'));
 	});
@@ -804,17 +841,18 @@ function printAudioMessage({ url, duration, peaks }, type) {
 
 // --- Renderização da bolha de mensagem de imagem ---
 function printImageMessage(dataUrl, caption, type) {
-	const area = document.getElementById('chatMessagesArea');
 	const bubble = document.createElement('div');
 	bubble.className = `message-bubble image-bubble ${type}`;
 
-	const photoWrap = document.createElement('div');
+	const photoWrap = document.createElement('button');
+	photoWrap.type = 'button';
+	photoWrap.setAttribute('aria-label', 'Ampliar imagem');
 	photoWrap.className = 'image-bubble-photo';
 
 	const img = document.createElement('img');
 	img.src = dataUrl;
 	img.loading = 'lazy';
-	img.alt = 'Imagem enviada';
+	img.alt = type === 'sent' ? 'Imagem enviada' : 'Imagem recebida';
 	photoWrap.appendChild(img);
 
 	photoWrap.addEventListener('click', () => openImageLightbox(dataUrl));
@@ -827,8 +865,7 @@ function printImageMessage(dataUrl, caption, type) {
 		bubble.appendChild(captionEl);
 	}
 
-	area.appendChild(bubble);
-	area.scrollTop = area.scrollHeight;
+	addBubble(bubble);
 }
 
 // ==========================================
@@ -859,14 +896,14 @@ function openImageLightbox(dataUrl) {
 	lightboxPanX = 0;
 	lightboxPanY = 0;
 	applyLightboxTransform();
-	imageLightboxEl.style.display = 'flex';
+	imageLightboxEl.showModal();
 }
 
-function closeImageLightbox() {
-	imageLightboxEl.style.display = 'none';
-	lightboxImageEl.src = '';
+// O evento 'close' cobre o botão e também a tecla Esc.
+imageLightboxEl.addEventListener('close', () => {
+	lightboxImageEl.removeAttribute('src');
 	currentLightboxDataUrl = null;
-}
+});
 
 function setLightboxZoom(zoom) {
 	lightboxZoom = Math.min(LIGHTBOX_MAX_ZOOM, Math.max(LIGHTBOX_MIN_ZOOM, zoom));
@@ -881,7 +918,7 @@ function applyLightboxTransform() {
 	lightboxImageEl.style.transform = `translate(${lightboxPanX}px, ${lightboxPanY}px) scale(${lightboxZoom})`;
 }
 
-document.getElementById('btnLightboxClose').addEventListener('click', closeImageLightbox);
+document.getElementById('btnLightboxClose').addEventListener('click', () => imageLightboxEl.close());
 document.getElementById('btnLightboxZoomIn').addEventListener('click', () => setLightboxZoom(lightboxZoom + LIGHTBOX_ZOOM_STEP));
 document.getElementById('btnLightboxZoomOut').addEventListener('click', () => setLightboxZoom(lightboxZoom - LIGHTBOX_ZOOM_STEP));
 
@@ -918,7 +955,8 @@ document.getElementById('btnLightboxShare').addEventListener('click', async () =
 		} else if (navigator.share) {
 			await navigator.share({ url: currentLightboxDataUrl });
 		} else {
-			alert('Compartilhamento não é suportado neste navegador.');
+			imageLightboxEl.close();
+			avisar('Este navegador não compartilha imagens. Use o botão de baixar.');
 		}
 	} catch (err) {
 		if (err.name !== 'AbortError') console.error('Erro ao compartilhar imagem:', err);
@@ -931,9 +969,12 @@ document.getElementById('btnLightboxCopy').addEventListener('click', async () =>
 	try {
 		const pngBlob = await dataUrlToPngBlob(currentLightboxDataUrl);
 		await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+		imageLightboxEl.close();
+		avisar('Imagem copiada.');
 	} catch (err) {
 		console.error('Erro ao copiar imagem:', err);
-		alert('Não foi possível copiar a imagem neste navegador.');
+		imageLightboxEl.close();
+		avisar('Não foi possível copiar. Use o botão de baixar.');
 	}
 });
 
@@ -966,82 +1007,74 @@ document.getElementById('btnLightboxDownload').addEventListener('click', () => {
 // ==========================================
 // 5. INTERFACE (UI)
 // ==========================================
+const chatScreen = document.getElementById('chatScreen');
+const messagesArea = document.getElementById('chatMessagesArea');
+const nameEl = document.getElementById('chatTargetName');
+const statusEl = document.getElementById('chatStatus');
+const avatarEl = document.getElementById('chatTargetAvatar');
+const genderIconEl = document.getElementById('chatTargetGenderIcon');
+const btnSkip = document.getElementById('btnSkip');
+
+function setEstado(estado, nome, status) {
+	chatScreen.dataset.estado = estado;
+	nameEl.textContent = nome;
+	statusEl.textContent = status;
+	resetSkipConfirm();
+	if (estado !== 'conectado' && recordingState !== 'idle') cancelRecording(); // solta o microfone
+}
+
 function setGenderIcon(gender) {
-	const genderIcon = document.getElementById('chatTargetGenderIcon');
-	if (!genderIcon) return;
-
-	genderIcon.classList.remove('gender-male', 'gender-female', 'gender-unknown');
-
-	if (gender === 'masculino') {
-		genderIcon.innerText = 'male';
-		genderIcon.classList.add('gender-male');
-		genderIcon.style.display = 'inline-block';
-	} else if (gender === 'feminino') {
-		genderIcon.innerText = 'female';
-		genderIcon.classList.add('gender-female');
-		genderIcon.style.display = 'inline-block';
-	} else {
-		genderIcon.innerText = 'question_mark';
-		genderIcon.classList.add('gender-unknown');
-		genderIcon.style.display = 'inline-block';
-	}
-}
-
-function hideGenderIcon() {
-	const genderIcon = document.getElementById('chatTargetGenderIcon');
-	if (genderIcon) genderIcon.style.display = 'none';
-}
-
-function setStatus(statusText, icon = 'person_search') {
-	document.getElementById('chatTargetName').innerText = statusText;
-	document.getElementById('chatTargetAvatar').style.display = 'none';
-	const fallbackIcon = document.getElementById('chatTargetIconFallback');
-	fallbackIcon.style.display = 'flex';
-	fallbackIcon.querySelector('span').innerText = icon;
-	hideGenderIcon();
-}
-
-function setDisconnectedUI(statusText) {
-	const headerInfo = document.querySelector('.chat-header-info');
-	headerInfo.classList.remove('is-searching');
-	setStatus(statusText, 'person_cancel');
+	const known = { masculino: ['mars', 'gender-male', 'Masculino'], feminino: ['venus', 'gender-female', 'Feminino'] }[gender];
+	genderIconEl.toggleAttribute('hidden', !known);
+	if (!known) return;
+	setIcon(genderIconEl, known[0]);
+	genderIconEl.classList.remove('gender-male', 'gender-female');
+	genderIconEl.classList.add(known[1]);
+	genderIconEl.setAttribute('aria-label', known[2]);
 }
 
 function setSearchingUI() {
-	const headerInfo = document.querySelector('.chat-header-info');
-	headerInfo.classList.add('is-searching'); // Liga as animações CSS
-	
-	document.getElementById('chatTargetName').innerText = "Procurando alguém...";
-	document.getElementById('chatTargetAvatar').style.display = 'none';
-	
-	const fallbackIcon = document.getElementById('chatTargetIconFallback');
-	fallbackIcon.style.display = 'flex'; // ou 'block', dependendo do seu CSS base
-	fallbackIcon.querySelector('span').innerText = 'person_search';
+	setEstado('procurando', 'Anonimus.space', 'Procurando alguém');
+	setGenderIcon(null);
+	avatarEl.hidden = true;
+}
 
-	hideGenderIcon();
+function setEndedUI(titulo, motivo) {
+	// Com o nome mantido, dá para saber de quem era a conversa que ficou na tela.
+	const tinhaConversa = chatScreen.dataset.estado === 'conectado';
+	setEstado('encerrado', tinhaConversa ? nameEl.textContent : titulo, tinhaConversa ? titulo : '');
+	document.getElementById('endReason').textContent = motivo;
+	document.getElementById('btnNext').textContent = tinhaConversa ? 'Encontrar outra pessoa' : 'Tentar de novo';
+	if (leaveDialog.open) leaveDialog.close();
+	messagesArea.scrollTop = messagesArea.scrollHeight;
 }
 
 function setPartnerUI(partnerInfo) {
-	const headerInfo = document.querySelector('.chat-header-info');
-	headerInfo.classList.remove('is-searching'); // Desliga as animações imediatamente
-	
-	document.getElementById('chatTargetName').innerText = String(partnerInfo.name || "Anônimo").slice(0, 40);
+	const nome = String(partnerInfo.name || 'Anônimo').slice(0, 40);
+	setEstado('conectado', nome, 'Conectado');
 	setGenderIcon(partnerInfo.gender);
-	
-	const fallbackIcon = document.getElementById('chatTargetIconFallback');
-	
-	if (typeof partnerInfo.avatar === 'string' && partnerInfo.avatar.startsWith('data:image')) {
-		const avatarImg = document.getElementById('chatTargetAvatar');
-		avatarImg.src = partnerInfo.avatar;
-		avatarImg.style.display = 'block';
-		fallbackIcon.style.display = 'none';
-	} else {
-		document.getElementById('chatTargetAvatar').style.display = 'none';
-		fallbackIcon.style.display = 'flex';
-		fallbackIcon.querySelector('span').innerText = 'person'; // Tira a lupa e bota o boneco
-	}
+
+	const temFoto = typeof partnerInfo.avatar === 'string' && partnerInfo.avatar.startsWith('data:image');
+	avatarEl.hidden = !temFoto;
+	if (temFoto) avatarEl.src = partnerInfo.avatar;
+
+	const inicio = document.createElement('div');
+	inicio.className = 'inicio';
+	const titulo = document.createElement('strong');
+	titulo.textContent = `Você encontrou ${nome}`;
+	inicio.append(titulo, 'Mande a primeira mensagem.');
+	messagesArea.replaceChildren(inicio);
+
+	if (matchMedia('(pointer: fine)').matches) chatInput.focus(); // no celular, abriria o teclado
 }
 
+// Toda bolha entra por aqui: tira a mensagem de início e rola até o fim.
+function addBubble(bubble) {
+	const inicio = messagesArea.querySelector('.inicio');
+	if (inicio) inicio.remove();
+	messagesArea.appendChild(bubble);
+	messagesArea.scrollTop = messagesArea.scrollHeight;
+}
 
 function parseSimpleMarkdown(rawText) {
 	// 1. Escapa HTML para evitar injeção de código pelo parceiro remoto
@@ -1077,20 +1110,49 @@ function parseSimpleMarkdown(rawText) {
 }
 
 function printMessage(text, type) {
-	const area = document.getElementById('chatMessagesArea');
 	const bubble = document.createElement('div');
 	bubble.className = `message-bubble ${type}`;
 	bubble.innerHTML = `<p>${parseSimpleMarkdown(text)}</p>`;
-	area.appendChild(bubble);
-	area.scrollTop = area.scrollHeight;
+	addBubble(bubble);
 }
 
 function skipPartner() {
-	document.getElementById('chatMessagesArea').innerHTML = '';
+	messagesArea.replaceChildren();
 	procurar(myData, eventosDaConexao);
 }
 
-document.getElementById('btnSkip').addEventListener('click', skipPartner);
+// Pular apaga a conversa, então pede um segundo toque.
+let skipTimer = null;
+function resetSkipConfirm() {
+	clearTimeout(skipTimer);
+	btnSkip.classList.remove('confirmar');
+	document.getElementById('skipLabel').textContent = 'Pular';
+}
+
+btnSkip.addEventListener('click', () => {
+	if (btnSkip.classList.contains('confirmar')) {
+		skipPartner();
+		return;
+	}
+	btnSkip.classList.add('confirmar');
+	document.getElementById('skipLabel').textContent = 'Confirmar';
+	skipTimer = setTimeout(resetSkipConfirm, 3000);
+});
+document.getElementById('btnNext').addEventListener('click', skipPartner);
+
+const leaveDialog = document.getElementById('leaveDialog');
+const goHome = () => { window.location.href = 'index.html'; };
+
+document.getElementById('btnBackChat').addEventListener('click', () => {
+	if (conectado()) {
+		leaveDialog.returnValue = '';
+		leaveDialog.showModal();
+	} else {
+		goHome();
+	}
+});
+leaveDialog.addEventListener('close', () => { if (leaveDialog.returnValue === 'sair') goHome(); });
+
 window.addEventListener('pagehide', encerrar); // avisa o parceiro na hora
 window.addEventListener('pageshow', e => { if (e.persisted) skipPartner(); });
 

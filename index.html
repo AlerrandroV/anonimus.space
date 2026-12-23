@@ -2,186 +2,118 @@
 <html lang="pt-BR">
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="theme-color" content="#14090d">
+	<meta name="description" content="Converse por texto, áudio e foto com alguém que você não conhece. Sem cadastro.">
 	<title>Anonimus.space</title>
-	<script>
-		// Aplica o tema salvo antes do CSS carregar, pra não "piscar" o tema errado.
-		// Sem preferência salva ainda, mantém o padrão escuro (mesmo comportamento de sempre).
-		(function() {
-			if (localStorage.getItem('anonimus_theme') === 'light') {
-				document.documentElement.classList.remove('dark-theme');
-			} else {
-				document.documentElement.classList.add('dark-theme');
-			}
-		})();
-	</script>
-	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" />
-	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" />
+	<script src="tema.js"></script>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
+	<link rel="stylesheet" href="base.css">
 	<link rel="stylesheet" href="style.css">
-	<link href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css" rel="stylesheet">
-	<script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
-	<script type="importmap">
-	{
-		"imports": {
-		"@material/web/": "https://esm.run/@material/web/"
-		}
-	}
-	</script>
-	<script type="module">
-		import '@material/web/all.js';
-	</script>
+	<script defer src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
 </head>
 <body>
-	<header class="top-app-bar">
-		<md-icon-button id="btn-theme">
-			<md-icon id="theme-icon">light_mode</md-icon>
-		</md-icon-button>
-		<h1 class="app-title">Anonimus.space</h1>
-		<div style="display: flex; align-items: center; gap: 5px; color: var(--md-sys-color-primary); font-family: 'Roboto', sans-serif; font-weight: 500;">
-			<md-icon style="font-size: 20px;">group</md-icon>
-			<span id="online-count">0</span>
+	<header class="capa">
+		<div class="capa-topo">
+			<span class="marca">Anonimus.space</span>
+			<button type="button" class="botao-icone" data-tema aria-label="Trocar tema">
+				<svg class="icone" aria-hidden="true"><use href="icones.svg#sun"/></svg>
+			</button>
 		</div>
+		<div class="capa-texto">
+			<h1>Converse com alguém que você nunca viu.</h1>
+			<p id="online" hidden><strong id="online-count">0</strong> <span id="online-rotulo">pessoas online</span></p>
+		</div>
+		<div class="encontro capa-encontro" aria-hidden="true"><i></i><i></i></div>
 	</header>
 
-	<main class="app-content">
-		<form class="setup-form" id="match-form" onsubmit="event.preventDefault();">
-			<div class="profile-pic-container">
-				<button type="button" id="btn-profile-pic" class="profile-pic-btn" aria-label="Alterar foto de perfil">
-					<md-icon>add_a_photo</md-icon>
-					<span>Alterar foto</span>
-				</button>
-				<input type="file" id="input-profile-pic" accept="image/*" style="display: none;">
+	<main>
+		<form id="match-form" class="perfil" novalidate>
+			<div class="perfil-quem">
+				<div class="foto">
+					<button type="button" id="btn-profile-pic" class="foto-botao" aria-label="Escolher foto de perfil">
+						<svg class="icone" aria-hidden="true"><use href="icones.svg#camera"/></svg>
+					</button>
+					<button type="button" id="btn-remove-pic" class="foto-remover" aria-label="Remover foto" hidden>
+						<svg class="icone" aria-hidden="true"><use href="icones.svg#x"/></svg>
+					</button>
+					<input type="file" id="input-profile-pic" accept="image/*" hidden>
+				</div>
+				<div class="campo">
+					<label for="input-nickname">Seu nome</label>
+					<input type="text" id="input-nickname" value="Anonimus" maxlength="40" autocomplete="nickname">
+				</div>
 			</div>
 
-			<md-outlined-text-field 
-				label="Seu Nome" 
-				value="Anonimus"
-				class="form-field">
-			</md-outlined-text-field>
+			<fieldset class="escolha">
+				<legend>Meu gênero</legend>
+				<div class="opcoes">
+					<label><input type="radio" name="genero" value="feminino"><span>Feminino</span></label>
+					<label><input type="radio" name="genero" value="masculino"><span>Masculino</span></label>
+					<label><input type="radio" name="genero" value="neutro" checked><span>Não informar</span></label>
+				</div>
+			</fieldset>
 
-			<div class="row-fields">
-				<md-outlined-select id="select-gender" label="Meu gênero" class="form-field" menu-positioning="fixed">
-					<md-select-option value="neutro" selected>
-						<div slot="headline">Não informar</div>
-					</md-select-option>
-					<md-select-option value="masculino">
-						<div slot="headline">Masculino</div>
-					</md-select-option>
-					<md-select-option value="feminino">
-						<div slot="headline">Feminino</div>
-					</md-select-option>
-				</md-outlined-select>
+			<fieldset class="escolha escolha-outro">
+				<legend>Quero conversar com</legend>
+				<div class="opcoes">
+					<label><input type="radio" name="interesse" value="feminino"><span>Feminino</span></label>
+					<label><input type="radio" name="interesse" value="masculino"><span>Masculino</span></label>
+					<label><input type="radio" name="interesse" value="neutro" checked><span>Tanto faz</span></label>
+				</div>
+			</fieldset>
 
-				<md-outlined-select id="select-interest" label="Interesse" class="form-field" menu-positioning="fixed">
-					<md-select-option value="neutro" selected>
-						<div slot="headline">Tanto faz</div>
-					</md-select-option>
-					<md-select-option value="masculino">
-						<div slot="headline">Masculino</div>
-					</md-select-option>
-					<md-select-option value="feminino">
-						<div slot="headline">Feminino</div>
-					</md-select-option>
-				</md-outlined-select>
-			</div>
-
-			<div class="terms-container">
-				<h2>Termos de Uso</h2>
+			<details class="termos">
+				<summary>Termos de uso <svg class="icone" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
 				<p><strong>1. Privacidade:</strong> O Anonimus.space é uma plataforma P2P. Suas mensagens não são armazenadas em nossos servidores. Ao fechar o app, a conversa desaparece permanentemente.</p>
 				<p><strong>2. Conduta:</strong> É terminantemente proibido o uso desta plataforma para atividades ilegais, assédio, spam ou compartilhamento de conteúdo ilícito. Respeite o próximo.</p>
 				<p><strong>3. Responsabilidade:</strong> O anonimato não isenta o usuário das leis vigentes. Denúncias podem gerar o banimento do dispositivo através de hashes criptografados.</p>
 				<p><strong>4. Limitação:</strong> O uso é por sua conta e risco. O sistema atua apenas como uma ponte tecnológica e não tem controle sobre o conteúdo enviado entre os pares.</p>
+			</details>
+
+			<div class="comecar">
+				<label class="aceite">
+					<input type="checkbox" id="terms-checkbox" aria-describedby="terms-error">
+					<span>Li e concordo com os termos de uso</span>
+				</label>
+				<p id="terms-error" class="erro" role="alert"></p>
+				<button type="submit" class="botao" id="btn-text-chat">Encontrar alguém</button>
+				<p class="nota">Chat de vídeo em breve.</p>
 			</div>
 		</form>
 	</main>
 
-	<footer class="app-footer">
-		<label class="checkbox-label">
-			<md-checkbox id="terms-checkbox" touch-target="wrapper"></md-checkbox>
-			<span class="checkbox-text">Li e concordo com os termos de uso do app</span>
-		</label>
-
-		<div class="footer-buttons">
-			<md-filled-button class="btn-action" id="btn-text-chat">
-				<md-icon slot="icon">chat</md-icon>
-				Chat de texto
-			</md-filled-button>
-
-			<md-filled-tonal-button class="btn-action" id="btn-video-chat" disabled>
-				<md-icon slot="icon">videocam_off</md-icon>
-				Chat de Vídeo (em breve)
-			</md-filled-tonal-button>
+	<dialog id="cropper-dialog" class="dialogo" aria-labelledby="crop-titulo">
+		<h2 id="crop-titulo">Ajuste sua foto</h2>
+		<div class="corte"><img id="image-to-crop" alt="Foto a ser cortada"></div>
+		<div class="dialogo-acoes">
+			<button type="button" class="botao botao-suave" id="btn-cancel-crop">Cancelar</button>
+			<button type="button" class="botao" id="btn-confirm-crop">Salvar foto</button>
 		</div>
-	</footer>
+	</dialog>
 
-	<md-dialog id="cropper-dialog">
-		<div style="padding: 10px 25px;" slot="headline">Cortar Imagem</div>
-		<div slot="content" class="cropper-dialog-content">
-			<div class="img-container">
-				<img id="image-to-crop" src="" alt="Imagem a ser cortada">
-			</div>
-		</div>
-		<div style="padding: 10px; gap: 10px;" slot="actions">
-			<md-text-button id="btn-cancel-crop" type="button">Cancelar</md-text-button>
-			<md-filled-button id="btn-confirm-crop" type="button">Salvar Foto</md-filled-button>
-		</div>
-	</md-dialog>
-
-	<script>
-		const btnTheme = document.getElementById('btn-theme');
-		const themeIcon = document.getElementById('theme-icon');
-		const root = document.documentElement;
-		const THEME_STORAGE_KEY = 'anonimus_theme';
-
-		// O tema já foi aplicado na <html> pelo script no <head>; só sincroniza o ícone.
-		themeIcon.textContent = root.classList.contains('dark-theme') ? 'light_mode' : 'dark_mode';
-
-		btnTheme.addEventListener('click', () => {
-			root.classList.toggle('dark-theme');
-			const isDark = root.classList.contains('dark-theme');
-			themeIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
-			localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
-		});
-	</script>
 	<script type="module">
 		import { ref, onValue, onDisconnect, set } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
 		import { db, entrar } from "./firebase.js";
 
-		// 1. Pegamos a referência do número na tela
-		const countDisplay = document.getElementById('online-count');
-		
-		// 2. Referências no Firebase
-		const onlineUsersRef = ref(db, 'usuarios_online'); // A "pasta" onde ficam os usuários
-		const connectedRef = ref(db, '.info/connected'); // Variável especial do Firebase que diz se VOCÊ está com internet
-		
-		// 3. Cria um espaço único para o usuário atual
-		// (o login anônimo dá um uid, e as regras só deixam cada um mexer no seu)
-		const mySessionRef = ref(db, `usuarios_online/${await entrar()}`);
-		
-		// 4. Monitora a própria conexão do usuário
-		onValue(connectedRef, (snap) => {
-			if (snap.val() === true) {
-				// Estamos conectados!
-				// A mágica acontece aqui: onDisconnect() avisa o servidor do Google para
-				// apagar a nossa sessão caso a gente feche a aba ou perca o sinal.
-				onDisconnect(mySessionRef).remove().then(() => {
-					// Se configurou o onDisconnect com sucesso, dizemos que estamos online
-					set(mySessionRef, true);
-				});
-			}
+		// Cada pessoa ocupa um lugar em usuarios_online, com o uid do login anônimo.
+		const minhaPresenca = ref(db, `usuarios_online/${await entrar()}`);
+
+		onValue(ref(db, '.info/connected'), snap => {
+			if (snap.val() !== true) return;
+			// onDisconnect pede ao servidor para apagar o lugar se a aba fechar ou a rede cair.
+			onDisconnect(minhaPresenca).remove().then(() => set(minhaPresenca, true));
 		});
-		
-		// 5. Monitora a quantidade total de usuários na "pasta" usuarios_online
-		onValue(onlineUsersRef, (snap) => {
-			// Conta quantos "filhos" (usuários) existem dentro da pasta
-			const totalOnline = snap.size; 
-			
-			// Atualiza o texto na tela
-			if (countDisplay) {
-				countDisplay.innerText = totalOnline;
-			}
+
+		onValue(ref(db, 'usuarios_online'), snap => {
+			document.getElementById('online-count').textContent = snap.size;
+			document.getElementById('online-rotulo').textContent = snap.size === 1 ? 'pessoa online' : 'pessoas online';
+			document.getElementById('online').hidden = snap.size === 0;
 		});
-</script>
+	</script>
 	<script type="module" src="script.js"></script>
 </body>
 </html>
