@@ -2,144 +2,117 @@
 <html lang="pt-BR">
 <head>
 	<meta charset="UTF-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
-	<title>Anonimus.space - Chat P2P</title>
-
-	<script>
-		// Herda o mesmo tema escolhido/salvo na tela inicial (index.html),
-		// aplicado antes do CSS carregar pra não piscar o tema errado.
-		(function() {
-			if (localStorage.getItem('anonimus_theme') === 'light') {
-				document.documentElement.classList.remove('dark-theme');
-			} else {
-				document.documentElement.classList.add('dark-theme');
-			}
-		})();
-	</script>
-
-	<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
-	
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+	<meta name="theme-color" content="#14090d">
+	<title>Conversa | Anonimus.space</title>
+	<script src="tema.js"></script>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
+	<link rel="stylesheet" href="base.css">
 	<link rel="stylesheet" href="chat.css">
-	
-	<script type="importmap">
-	{
-		"imports": {
-		"@material/web/": "https://esm.run/@material/web/"
-		}
-	}
-	</script>
-	<script type="module">
-		import '@material/web/all.js';
-	</script>
 </head>
 <body>
-	<main class="chat-container" id="chatScreen">
-		
-<header class="top-app-bar" id="chatTopBar">
-	<md-icon-button id="btnBackChat">
-		<md-icon>arrow_back</md-icon>
-	</md-icon-button>
-	
-	<div class="chat-header-info">
-		<img id="chatTargetAvatar" src="" alt="Avatar" style="display: none;">
-		<div class="chat-target-icon" id="chatTargetIconFallback">
-			<span class="material-symbols-outlined">person</span>
-		</div>
-		<h2 id="chatTargetName" class="chat-target-name">Procurando alguém...</h2>
-		<span id="chatTargetGenderIcon" class="material-symbols-outlined gender-icon" style="display: none;"></span>
-	</div>
-	
-	<div style="position: relative;">
-		<md-icon-button id="btnChatMenu">
-			<md-icon>more_vert</md-icon>
-		</md-icon-button>
-	</div>
-</header>
-
-<div class="chat-messages" id="chatMessagesArea">
-	</div>
-
-<footer class="bottom-app-bar" id="chatFooter">
-	<div id="imagePreviewTray" class="image-preview-tray" style="display: none;"></div>
-
-	<div class="footer-main-row">
-		<div id="normalFooterControls" class="footer-row">
-			<md-icon-button id="btnSkip" title="Pular">
-				<md-icon>skip_next</md-icon>
-			</md-icon-button>
-
-			<md-icon-button id="btnSendImage">
-				<md-icon>add_photo_alternate</md-icon>
-			</md-icon-button>
-			<input type="file" id="inputImagePicker" accept="image/*" multiple style="display: none;">
-
-			<div class="chat-input-wrapper">
-				<textarea id="chatInputMessage" placeholder="Mensagem" rows="1"></textarea>
+	<!-- data-estado: procurando | conectado | encerrado. O chat.css mostra o que cabe a cada um. -->
+	<main class="chat" id="chatScreen" data-estado="procurando">
+		<header class="topo">
+			<button type="button" id="btnBackChat" class="botao-icone" aria-label="Voltar ao início">
+				<svg class="icone" aria-hidden="true"><use href="icones.svg#arrow-left"/></svg>
+			</button>
+			<div class="parceiro">
+				<div class="avatar">
+					<svg class="icone" aria-hidden="true"><use href="icones.svg#user"/></svg>
+					<img id="chatTargetAvatar" alt="" hidden>
+				</div>
+				<div class="parceiro-texto">
+					<h1><span id="chatTargetName">Anonimus.space</span>
+						<svg id="chatTargetGenderIcon" class="icone genero" role="img" hidden><use href="icones.svg#venus"/></svg>
+					</h1>
+					<p id="chatStatus" role="status">Procurando alguém</p>
+				</div>
 			</div>
-			
-			<md-icon-button id="btnActionChat" class="btn-action-primary">
-				<md-icon id="actionIcon">mic</md-icon>
-			</md-icon-button>
-		</div>
+			<button type="button" class="botao-icone" data-tema aria-label="Trocar tema">
+				<svg class="icone" aria-hidden="true"><use href="icones.svg#sun"/></svg>
+			</button>
+			<button type="button" id="btnSkip" class="botao botao-suave pular">
+				<span id="skipLabel">Pular</span>
+				<svg class="icone" aria-hidden="true"><use href="icones.svg#skip-forward"/></svg>
+			</button>
+		</header>
 
-		<div id="recordingFooterControls" class="recording-footer" style="display: none;">
-			<div class="recording-row1">
-				<md-icon-button id="btnRecPlayPause" class="rec-playpause" style="display: none;">
-					<md-icon>play_arrow</md-icon>
-				</md-icon-button>
-				<span id="recTimer" class="rec-timer">0"</span>
-				<div id="recWaveform" class="rec-waveform"></div>
+		<section class="busca" aria-hidden="true">
+			<div class="encontro"><i></i><i></i></div>
+			<h2>Procurando alguém</h2>
+			<p>Assim que alguém compatível aparecer, a conversa abre sozinha.</p>
+		</section>
+
+		<div class="mensagens" id="chatMessagesArea" role="log" aria-label="Mensagens" tabindex="0"></div>
+
+		<section class="fim">
+			<p id="endReason"></p>
+			<button type="button" id="btnNext" class="botao">Encontrar outra pessoa</button>
+		</section>
+
+		<footer class="rodape" id="chatFooter">
+			<div id="imagePreviewTray" class="image-preview-tray" style="display: none;"></div>
+
+			<div id="normalFooterControls" class="footer-row">
+				<button type="button" id="btnSendImage" class="botao-icone" aria-label="Enviar imagem">
+					<svg class="icone" aria-hidden="true"><use href="icones.svg#image-plus"/></svg>
+				</button>
+				<input type="file" id="inputImagePicker" accept="image/*" multiple hidden>
+				<textarea id="chatInputMessage" placeholder="Mensagem" aria-label="Mensagem" rows="1"></textarea>
+				<button type="button" id="btnActionChat" class="botao-icone botao-enviar" aria-label="Gravar áudio">
+					<svg class="icone" aria-hidden="true"><use href="icones.svg#mic"/></svg>
+				</button>
 			</div>
-			<div class="recording-row2">
-				<md-icon-button id="btnRecCancel" class="rec-cancel">
-					<md-icon>delete</md-icon>
-				</md-icon-button>
-				<button id="btnRecToggle" type="button" class="rec-toggle-btn">Pausar gravação</button>
-				<md-icon-button id="btnRecSend" class="btn-action-primary">
-					<md-icon>send</md-icon>
-				</md-icon-button>
+
+			<div id="recordingFooterControls" class="recording-footer" style="display: none;">
+				<div class="recording-row1">
+					<button type="button" id="btnRecPlayPause" class="botao-icone" aria-label="Ouvir gravação" style="display: none;">
+						<svg class="icone" aria-hidden="true"><use href="icones.svg#play"/></svg>
+					</button>
+					<span class="rec-ponto" aria-hidden="true"></span>
+					<span id="recTimer" class="rec-timer">0"</span>
+					<div id="recWaveform" class="rec-waveform" aria-hidden="true"></div>
+				</div>
+				<div class="recording-row2">
+					<button type="button" id="btnRecCancel" class="botao-icone" aria-label="Descartar gravação">
+						<svg class="icone" aria-hidden="true"><use href="icones.svg#trash-2"/></svg>
+					</button>
+					<button type="button" id="btnRecToggle" class="botao botao-suave">Pausar gravação</button>
+					<button type="button" id="btnRecSend" class="botao-icone botao-enviar" aria-label="Enviar áudio">
+						<svg class="icone" aria-hidden="true"><use href="icones.svg#send-horizontal"/></svg>
+					</button>
+				</div>
 			</div>
-		</div>
-	</div>
-</footer>
+		</footer>
 
-<div id="imageLightbox" class="image-lightbox" style="display: none;">
-	<div class="lightbox-image-area" id="lightboxImageArea">
-		<img id="lightboxImage" src="" alt="Imagem ampliada">
-	</div>
-	<footer class="lightbox-footer">
-		<md-icon-button id="btnLightboxClose">
-			<md-icon>close</md-icon>
-		</md-icon-button>
-		<div class="lightbox-actions">
-			<md-icon-button id="btnLightboxZoomOut">
-				<md-icon>zoom_out</md-icon>
-			</md-icon-button>
-			<md-icon-button id="btnLightboxZoomIn">
-				<md-icon>zoom_in</md-icon>
-			</md-icon-button>
-			<md-icon-button id="btnLightboxShare">
-				<md-icon>share</md-icon>
-			</md-icon-button>
-			<md-icon-button id="btnLightboxCopy">
-				<md-icon>content_copy</md-icon>
-			</md-icon-button>
-			<md-icon-button id="btnLightboxDownload">
-				<md-icon>download</md-icon>
-			</md-icon-button>
-		</div>
-	</footer>
-</div>
-
-		<dialog id="loadingDialog" class="loading-dialog">
-			<div class="loading-content">
-				<md-circular-progress indeterminate></md-circular-progress>
-				<p>Procurando alguém compatível...</p>
-				<md-text-button id="btnCancelSearch">Cancelar Busca</md-text-button>
-			</div>
-		</dialog>
-
+		<p id="aviso" class="aviso" role="status" hidden></p>
 	</main>
+
+	<dialog id="imageLightbox" class="image-lightbox" aria-label="Imagem ampliada">
+		<div class="lightbox-image-area" id="lightboxImageArea"><img id="lightboxImage" alt="Imagem ampliada"></div>
+		<div class="lightbox-footer">
+			<button type="button" id="btnLightboxClose" class="botao-icone" aria-label="Fechar"><svg class="icone" aria-hidden="true"><use href="icones.svg#x"/></svg></button>
+			<div class="lightbox-actions">
+				<button type="button" id="btnLightboxZoomOut" class="botao-icone" aria-label="Diminuir zoom"><svg class="icone" aria-hidden="true"><use href="icones.svg#zoom-out"/></svg></button>
+				<button type="button" id="btnLightboxZoomIn" class="botao-icone" aria-label="Aumentar zoom"><svg class="icone" aria-hidden="true"><use href="icones.svg#zoom-in"/></svg></button>
+				<button type="button" id="btnLightboxShare" class="botao-icone" aria-label="Compartilhar"><svg class="icone" aria-hidden="true"><use href="icones.svg#share-2"/></svg></button>
+				<button type="button" id="btnLightboxCopy" class="botao-icone" aria-label="Copiar imagem"><svg class="icone" aria-hidden="true"><use href="icones.svg#copy"/></svg></button>
+				<button type="button" id="btnLightboxDownload" class="botao-icone" aria-label="Baixar imagem"><svg class="icone" aria-hidden="true"><use href="icones.svg#download"/></svg></button>
+			</div>
+		</div>
+	</dialog>
+
+	<dialog id="leaveDialog" class="dialogo" aria-labelledby="leaveTitle">
+		<h2 id="leaveTitle">Sair da conversa?</h2>
+		<p>As mensagens somem e não dá para voltar a esta pessoa.</p>
+		<form method="dialog" class="dialogo-acoes">
+			<button class="botao botao-suave" value="ficar">Ficar</button>
+			<button class="botao" value="sair">Sair</button>
+		</form>
+	</dialog>
 
 	<script type="module" src="chat.js"></script>
 </body>

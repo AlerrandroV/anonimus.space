@@ -1,0 +1,59 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "usuarios_online": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && $uid === auth.uid",
+        ".validate": "newData.val() === true"
+      }
+    },
+
+    // Um lugar por pessoa. Só o dono cria ou apaga; os outros só podem gravar "match".
+    "fila": {
+      ".read": "auth != null",
+      ".indexOn": ["ts"],
+      "$uid": {
+        ".write": "auth != null && $uid === auth.uid && (!newData.exists() || (!data.exists() && !newData.child('match').exists()))",
+        ".validate": "newData.hasChildren(['genero', 'interesse', 'ts'])",
+        "genero": { ".validate": "newData.isString() && newData.val().matches(/^(masculino|feminino|neutro)$/)" },
+        "interesse": { ".validate": "newData.isString() && newData.val().matches(/^(masculino|feminino|neutro)$/)" },
+        "ts": { ".validate": "newData.val() === now || newData.val() === data.val()" },
+
+        // Só dá para reservar alguém livre, estando livre, e abrindo mão do próprio
+        // lugar na mesma operação. É isto que impede dois matches com a mesma pessoa.
+        "match": {
+          ".write": "auth != null && $uid !== auth.uid && data.parent().exists() && !data.exists() && newData.child('uid').val() === auth.uid && root.child('fila').child(auth.uid).exists() && !root.child('fila').child(auth.uid).child('match').exists() && !newData.parent().parent().child(auth.uid).exists()",
+          ".validate": "newData.hasChildren(['uid', 'sala'])",
+          "uid": { ".validate": "newData.isString()" },
+          "sala": { ".validate": "newData.isString() && newData.parent().parent().parent().parent().child('salas').child(newData.val()).child('membros').hasChildren([auth.uid, $uid])" },
+          "$outro": { ".validate": false }
+        },
+        "$outro": { ".validate": false }
+      }
+    },
+
+    // Só os dois membros enxergam a sala.
+    "salas": {
+      "$sala": {
+        ".read": "auth != null && data.child('membros').child(auth.uid).exists()",
+        ".write": "auth != null && !newData.exists() && data.child('membros').child(auth.uid).exists()",
+        "membros": {
+          ".write": "auth != null && !data.parent().exists() && newData.child(auth.uid).exists() && root.child('fila').child(auth.uid).exists()",
+          "$membro": { ".validate": "newData.val() === true" }
+        },
+        "sinais": {
+          "$de": {
+            "$msg": {
+              ".write": "auth != null && data.parent().parent().parent().child('membros').child(auth.uid).exists() && ((!data.exists() && $de === auth.uid) || (data.exists() && !newData.exists()))",
+              ".validate": "newData.isString() && newData.val().length <= 262144"
+            }
+          }
+        },
+        "$outro": { ".validate": false }
+      }
+    }
+  }
+}

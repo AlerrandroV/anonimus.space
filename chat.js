@@ -1,216 +1,45 @@
-// chat.js - Versão com Sincronização Atômica de Perfil
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-app.js";
-import { getDatabase, ref, set, update, push, onValue, get, remove, onChildAdded, onDisconnect, query, limitToFirst } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
-
-const firebaseConfig = {
-	apiKey: "AIzaSyD7ov1b8hi9vrWiNqGxIUlAbZKtvlt2IY0",
-	authDomain: "anonimus-27c23.firebaseapp.com",
-	databaseURL: "https://anonimus-27c23-default-rtdb.firebaseio.com",
-	projectId: "anonimus-27c23",
-	storageBucket: "anonimus-27c23.firebasestorage.app",
-	messagingSenderId: "471469525714",
-	appId: "1:471469525714:web:a93469102b6b89c18d7b0b",
-	measurementId: "G-XL8PYVHSMM"
-};
-
-const app = initializeApp(firebaseConfig);
-const db = getDatabase(app);
-
-const rtcConfig = {
-	iceServers: [
-		{ urls: 'stun:stun.l.google.com:19302' },
-		{ urls: 'stun:stun1.l.google.com:19302' }
-	]
-};
-
-let peerConnection;
-let dataChannel;
-let currentRoomId = null;
-let partnerData = null;
+// chat.js - Interface do chat. O pareamento e a conexão ficam em conexao.js.
+import { procurar, encerrar, enviar, conectado } from "./conexao.js";
 
 const myDataStr = sessionStorage.getItem('anonimus_my_data');
 if (!myDataStr) window.location.href = 'index.html';
 const myData = JSON.parse(myDataStr);
 
-const roomsRef = ref(db, 'rooms');
-const myGender = myData.gender || 'neutro';
-const myInterest = myData.interest || 'neutro';
-
-// ==========================================
-// 1. MATCHMAKING
-// ==========================================
-async function findMatch() {
-	setStatus("Procurando alguém...");
-
-	// Se meu interesse é "tanto faz", procuro em todas as pastas de gênero.
-	// Caso contrário, procuro só na pasta do gênero que eu quero.
-	const gendersToSearch = myInterest === 'neutro'
-		? ['masculino', 'feminino', 'neutro']
-		: [myInterest];
-
-	for (const targetGender of gendersToSearch) {
-		const folderRef = ref(db, `fila_de_espera/${targetGender}`);
-		const folderQuery = query(folderRef, limitToFirst(20));
-		const snapshot = await get(folderQuery);
-
-		if (!snapshot.exists()) continue;
-
-		const entries = snapshot.val();
-
-		for (const partnerKey of Object.keys(entries)) {
-			const partnerInfo = entries[partnerKey];
-			const partnerInterest = partnerInfo.interest || 'neutro';
-
-			// Compatibilidade mútua: o parceiro precisa aceitar "tanto faz"
-			// ou ter interesse justamente no meu gênero.
-			const isCompatible = partnerInterest === 'neutro' || partnerInterest === myGender;
-
-			if (isCompatible) {
-				currentRoomId = partnerInfo.roomId;
-				partnerData = partnerInfo;
-
-				await remove(ref(db, `fila_de_espera/${targetGender}/${partnerKey}`));
-				joinRoom(currentRoomId, partnerInfo);
-				return;
-			}
-		}
+const eventosDaConexao = {
+	aoProcurar: () => setSearchingUI(),
+	aoConectar: (perfil, modo) => {
+		console.log(`Conectado (${modo === 'p2p' ? 'direto, P2P' : 'relay cifrado'})`);
+		setPartnerUI(perfil);
+	},
+	aoReceber: handleIncomingData,
+	aoDesconectar: () => setEndedUI('Desconectado', 'A outra pessoa saiu da conversa.'),
+	aoFalhar: (erro) => {
+		console.error('Falha ao conectar:', erro);
+		setEndedUI('Sem conexão', 'Não foi possível conectar. Verifique sua internet e tente de novo.');
 	}
+};
 
-	// Ninguém compatível na fila agora: crio minha própria sala e espero
-	const newRoomRef = push(roomsRef);
-	currentRoomId = newRoomRef.key;
-	createRoom(currentRoomId);
+// Troca o desenho de um botão pelo símbolo de mesmo nome em icones.svg.
+function setIcon(el, name) {
+	el.querySelector('use').setAttribute('href', `icones.svg#${name}`);
 }
 
-// ==========================================
-// 2. WEBRTC: CALLER (CRIADOR DA SALA)
-// ==========================================
-async function createRoom(roomId) {
-	peerConnection = new RTCPeerConnection(rtcConfig);
-
-	dataChannel = peerConnection.createDataChannel('chat_anonimus');
-	setupDataChannel();
-
-	const callerCandidatesRef = ref(db, `rooms/${roomId}/callerCandidates`);
-	peerConnection.addEventListener('icecandidate', event => {
-		if (event.candidate) push(callerCandidatesRef, event.candidate.toJSON());
-	});
-
-	const offer = await peerConnection.createOffer();
-	await peerConnection.setLocalDescription(offer);
-
-	const roomRef = ref(db, `rooms/${roomId}`);
-	await set(roomRef, {
-		offer: { type: offer.type, sdp: offer.sdp },
-		callerInfo: myData
-	});
-
-	const myQueueRef = push(ref(db, `fila_de_espera/${myGender}`));
-	await set(myQueueRef, { roomId: roomId, ...myData });
-
-	onDisconnect(roomRef).remove();
-	onDisconnect(myQueueRef).remove();
-
-	onValue(roomRef, snap => {
-		const data = snap.val();
-		if (!data) return;
-
-		if (data.calleeInfo) {
-			partnerData = data.calleeInfo;
-			if (dataChannel && dataChannel.readyState === 'open') {
-				setPartnerUI(partnerData);
-			}
-		}
-
-		if (data.answer && !peerConnection.currentRemoteDescription) {
-			peerConnection.setRemoteDescription(new RTCSessionDescription(data.answer));
-			setStatus("Conectando...");
-		}
-	});
-
-	onChildAdded(ref(db, `rooms/${roomId}/calleeCandidates`), data => {
-		peerConnection.addIceCandidate(new RTCIceCandidate(data.val()));
-	});
+function createIconButton(name, label) {
+	const btn = document.createElement('button');
+	btn.type = 'button';
+	btn.className = 'botao-icone';
+	btn.setAttribute('aria-label', label);
+	btn.innerHTML = `<svg class="icone" aria-hidden="true"><use href="icones.svg#${name}"/></svg>`;
+	return btn;
 }
 
-// ==========================================
-// 3. WEBRTC: CALLEE (QUEM ENTRA NA SALA)
-// ==========================================
-async function joinRoom(roomId, partnerInfo) {
-	peerConnection = new RTCPeerConnection(rtcConfig);
-
-	peerConnection.addEventListener('datachannel', event => {
-		dataChannel = event.channel;
-		setupDataChannel();
-	});
-
-	const calleeCandidatesRef = ref(db, `rooms/${roomId}/calleeCandidates`);
-	peerConnection.addEventListener('icecandidate', event => {
-		if (event.candidate) push(calleeCandidatesRef, event.candidate.toJSON());
-	});
-
-	const roomRef = ref(db, `rooms/${roomId}`);
-	const roomSnap = await get(roomRef);
-	const roomData = roomSnap.val();
-	
-	if (!roomData || !roomData.offer) {
-		setStatus("Erro ao conectar. Pulando...");
-		setTimeout(skipPartner, 1500);
-		return;
-	}
-
-	await peerConnection.setRemoteDescription(new RTCSessionDescription(roomData.offer));
-
-	const answer = await peerConnection.createAnswer();
-	await peerConnection.setLocalDescription(answer);
-
-	await update(ref(db, `rooms/${roomId}`), {
-		answer: { type: answer.type, sdp: answer.sdp },
-		calleeInfo: myData
-	});
-
-	setStatus("Conectando...");
-
-	onChildAdded(ref(db, `rooms/${roomId}/callerCandidates`), data => {
-		peerConnection.addIceCandidate(new RTCIceCandidate(data.val()));
-	});
-}
-
-// ==========================================
-// 4. TÚNEL P2P E MENSAGERIA
-// ==========================================
-function setupDataChannel() {
-	dataChannel.onopen = () => {
-		console.log("CONEXÃO P2P ESTABELECIDA! 🚀");
-		
-		if (partnerData) {
-			setPartnerUI(partnerData);
-		} else {
-			let checkCount = 0;
-			const timer = setInterval(() => {
-				checkCount++;
-				if (partnerData) {
-					setPartnerUI(partnerData);
-					clearInterval(timer);
-				} else if (checkCount > 10) {
-					setPartnerName("Anônimo");
-					clearInterval(timer);
-				}
-			}, 200);
-		}
-
-		setTimeout(() => {
-			if (currentRoomId) remove(ref(db, `rooms/${currentRoomId}`));
-		}, 2000);
-	};
-
-	dataChannel.onclose = () => {
-		setDisconnectedUI("Desconectado. Pule para achar outro.");
-	};
-
-	dataChannel.onmessage = (event) => {
-		handleIncomingData(event.data);
-	};
+let avisoTimer = null;
+function avisar(texto) {
+	const el = document.getElementById('aviso');
+	el.hidden = false;
+	el.textContent = texto;
+	clearTimeout(avisoTimer);
+	avisoTimer = setTimeout(() => { el.hidden = true; }, 4000);
 }
 
 // ==========================================
@@ -218,6 +47,10 @@ function setupDataChannel() {
 // ==========================================
 const incomingAudioBuffers = {};
 const incomingImageBuffers = {};
+const MAX_CHUNKS = 1000; // ~16 MB: impede o parceiro de esgotar a memória da aba
+
+const validChunkCount = n => Number.isInteger(n) && n > 0 && n <= MAX_CHUNKS;
+const validChunk = (buf, p) => Number.isInteger(p.index) && p.index >= 0 && p.index < buf.chunks.length && typeof p.data === 'string';
 
 function handleIncomingData(raw) {
 	let payload;
@@ -226,24 +59,26 @@ function handleIncomingData(raw) {
 	} catch (err) {
 		return; // mensagem em formato inesperado
 	}
+	if (!payload || typeof payload !== 'object') return;
 
 	switch (payload.type) {
 		case 'text':
-			printMessage(payload.text, 'received');
+			if (typeof payload.text === 'string') printMessage(payload.text, 'received');
 			break;
 
 		case 'audio-start':
+			if (!validChunkCount(payload.totalChunks)) return;
 			incomingAudioBuffers[payload.id] = {
 				chunks: new Array(payload.totalChunks),
 				duration: payload.duration,
-				peaks: payload.peaks,
+				peaks: Array.isArray(payload.peaks) ? payload.peaks.slice(0, WAVE_BAR_COUNT) : [],
 				mimeType: payload.mimeType || 'audio/webm'
 			};
 			break;
 
 		case 'audio-chunk': {
 			const buf = incomingAudioBuffers[payload.id];
-			if (!buf) return;
+			if (!buf || !validChunk(buf, payload)) return;
 			buf.chunks[payload.index] = payload.data;
 			break;
 		}
@@ -260,6 +95,7 @@ function handleIncomingData(raw) {
 		}
 
 		case 'image-start':
+			if (!validChunkCount(payload.totalChunks)) return;
 			incomingImageBuffers[payload.id] = {
 				chunks: new Array(payload.totalChunks),
 				caption: payload.caption || '',
@@ -269,7 +105,7 @@ function handleIncomingData(raw) {
 
 		case 'image-chunk': {
 			const buf = incomingImageBuffers[payload.id];
-			if (!buf) return;
+			if (!buf || !validChunk(buf, payload)) return;
 			buf.chunks[payload.index] = payload.data;
 			break;
 		}
@@ -307,13 +143,13 @@ function blobToBase64(blob) {
 const CHUNK_SIZE = 16000; // caracteres de base64 por pacote enviado (áudio e imagem)
 
 async function sendAudioOverDataChannel(blob, duration, peaks) {
-	if (!dataChannel || dataChannel.readyState !== 'open') return;
+	if (!conectado()) return;
 
 	const base64 = await blobToBase64(blob);
 	const id = `audio_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 	const totalChunks = Math.ceil(base64.length / CHUNK_SIZE);
 
-	dataChannel.send(JSON.stringify({
+	enviar(JSON.stringify({
 		type: 'audio-start',
 		id,
 		duration,
@@ -324,20 +160,20 @@ async function sendAudioOverDataChannel(blob, duration, peaks) {
 
 	for (let i = 0; i < totalChunks; i++) {
 		const chunk = base64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-		dataChannel.send(JSON.stringify({ type: 'audio-chunk', id, index: i, data: chunk }));
+		enviar(JSON.stringify({ type: 'audio-chunk', id, index: i, data: chunk }));
 	}
 
-	dataChannel.send(JSON.stringify({ type: 'audio-end', id }));
+	enviar(JSON.stringify({ type: 'audio-end', id }));
 }
 
 function sendImageOverDataChannel(dataUrl, caption, mimeType) {
-	if (!dataChannel || dataChannel.readyState !== 'open') return;
+	if (!conectado()) return;
 
 	const base64 = dataUrl.split(',')[1];
 	const id = `image_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 	const totalChunks = Math.ceil(base64.length / CHUNK_SIZE);
 
-	dataChannel.send(JSON.stringify({
+	enviar(JSON.stringify({
 		type: 'image-start',
 		id,
 		caption: caption || '',
@@ -347,29 +183,33 @@ function sendImageOverDataChannel(dataUrl, caption, mimeType) {
 
 	for (let i = 0; i < totalChunks; i++) {
 		const chunk = base64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-		dataChannel.send(JSON.stringify({ type: 'image-chunk', id, index: i, data: chunk }));
+		enviar(JSON.stringify({ type: 'image-chunk', id, index: i, data: chunk }));
 	}
 
-	dataChannel.send(JSON.stringify({ type: 'image-end', id }));
+	enviar(JSON.stringify({ type: 'image-end', id }));
 }
 
 const chatInput = document.getElementById('chatInputMessage');
-const actionIcon = document.getElementById('actionIcon');
+const btnActionChat = document.getElementById('btnActionChat');
 const MAX_LINES = 5;
 
 function autoResizeTextarea() {
 	chatInput.style.height = 'auto';
 	const lineHeight = parseFloat(getComputedStyle(chatInput).lineHeight);
 	const maxHeight = lineHeight * MAX_LINES;
-	const newHeight = Math.min(chatInput.scrollHeight, maxHeight);
+	const style = getComputedStyle(chatInput);
+	const extra = chatInput.offsetHeight - chatInput.clientHeight; // bordas
+	const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+	const newHeight = Math.min(chatInput.scrollHeight, maxHeight + padding) + extra;
 
 	chatInput.style.height = `${newHeight}px`;
-	chatInput.style.overflowY = chatInput.scrollHeight > maxHeight ? 'auto' : 'hidden';
+	chatInput.style.overflowY = chatInput.scrollHeight > maxHeight + padding ? 'auto' : 'hidden';
 }
 
 function updateActionIcon() {
 	const hasContent = chatInput.value.trim() !== '' || pendingImages.length > 0;
-	actionIcon.innerText = hasContent ? 'send' : 'mic';
+	setIcon(btnActionChat, hasContent ? 'send-horizontal' : 'mic');
+	btnActionChat.setAttribute('aria-label', hasContent ? 'Enviar mensagem' : 'Gravar áudio');
 }
 
 chatInput.addEventListener('input', () => {
@@ -377,8 +217,15 @@ chatInput.addEventListener('input', () => {
 	updateActionIcon();
 });
 
-document.getElementById('btnActionChat').addEventListener('click', () => {
-	if (recordingState !== 'idle') return; // evita interferência do 'click' pós-toque longo
+// Com teclado físico, Enter envia e Shift+Enter quebra a linha. No celular, Enter quebra a linha.
+chatInput.addEventListener('keydown', (e) => {
+	if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !matchMedia('(pointer: fine)').matches) return;
+	e.preventDefault();
+	if (chatInput.value.trim() !== '' || pendingImages.length > 0) btnActionChat.click();
+});
+
+btnActionChat.addEventListener('click', () => {
+	if (recordingState !== 'idle') return;
 
 	if (pendingImages.length > 0) {
 		sendPendingImages();
@@ -386,15 +233,17 @@ document.getElementById('btnActionChat').addEventListener('click', () => {
 	}
 
 	const msg = chatInput.value.trim();
+	if (!msg) {
+		startRecording();
+		return;
+	}
 
-	if (msg && dataChannel && dataChannel.readyState === 'open') {
-		dataChannel.send(JSON.stringify({ type: 'text', text: msg }));
+	if (enviar(JSON.stringify({ type: 'text', text: msg }))) {
 		printMessage(msg, 'sent');
 		chatInput.value = '';
 		autoResizeTextarea();
 		updateActionIcon();
 	}
-	// Toque curto com campo vazio: não faz nada (é preciso segurar para gravar)
 });
 
 // ==========================================
@@ -445,6 +294,7 @@ chatScreenEl.addEventListener('drop', (e) => {
 async function handleSelectedFiles(fileList) {
 	const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
 	const availableSlots = MAX_PENDING_IMAGES - pendingImages.length;
+	if (files.length > availableSlots) avisar(`Dá para enviar até ${MAX_PENDING_IMAGES} imagens por vez.`);
 	if (availableSlots <= 0) return;
 
 	const filesToAdd = files.slice(0, availableSlots);
@@ -511,12 +361,11 @@ function renderImagePreviewTray() {
 
 		const img = document.createElement('img');
 		img.src = item.dataUrl;
+		img.alt = 'Imagem a enviar';
 		card.appendChild(img);
 
-		const removeBtn = document.createElement('button');
-		removeBtn.type = 'button';
+		const removeBtn = createIconButton('x', 'Remover imagem');
 		removeBtn.className = 'image-preview-remove';
-		removeBtn.textContent = '×';
 		removeBtn.addEventListener('click', () => {
 			pendingImages = pendingImages.filter(i => i.id !== item.id);
 			renderImagePreviewTray();
@@ -529,6 +378,7 @@ function renderImagePreviewTray() {
 }
 
 function sendPendingImages() {
+	if (!conectado()) return; // mantém as imagens até ter alguém do outro lado
 	const caption = chatInput.value.trim();
 	const imagesToSend = pendingImages;
 
@@ -559,13 +409,11 @@ const btnRecCancel = document.getElementById('btnRecCancel');
 const btnRecToggle = document.getElementById('btnRecToggle');
 const btnRecSend = document.getElementById('btnRecSend');
 
-const HOLD_THRESHOLD_MS = 350;
 const MAX_RECORDING_MS = 20000;
 const WAVE_BAR_COUNT = 28; // usado só na waveform da bolha de mensagem já enviada
 const REC_WAVE_BAR_WIDTH = 3; // precisa bater com .wave-bar { width: 3px } no CSS
 const REC_WAVE_BAR_GAP = 2;   // precisa bater com o gap de .rec-waveform no CSS
 
-let holdTimer = null;
 let mediaRecorder = null;
 let mediaStream = null;
 let audioChunks = [];
@@ -581,24 +429,28 @@ let totalWaveBars = 0;
 let waveBarsAdded = 0;
 let peakSinceLastBar = 0;
 
-// --- Início por toque longo ---
-document.getElementById('btnActionChat').addEventListener('pointerdown', () => {
-	if (chatInput.value.trim() !== '') return; // só grava quando o ícone é o de mic
-	holdTimer = setTimeout(startRecording, HOLD_THRESHOLD_MS);
-});
-
-['pointerup', 'pointerleave', 'pointercancel'].forEach(evt => {
-	document.getElementById('btnActionChat').addEventListener(evt, () => {
-		clearTimeout(holdTimer);
-	});
-});
+let requestingMic = false;
 
 async function startRecording() {
+	if (requestingMic || !conectado()) return;
+	if (!navigator.mediaDevices || !window.MediaRecorder) {
+		avisar('Este navegador não grava áudio.');
+		return;
+	}
+	requestingMic = true;
 	try {
 		mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
 	} catch (err) {
 		console.error('Não foi possível acessar o microfone:', err);
-		alert('Não foi possível acessar o microfone. Verifique as permissões.');
+		avisar('Não foi possível acessar o microfone. Verifique as permissões.');
+		return;
+	} finally {
+		requestingMic = false;
+	}
+
+	// A conversa pode ter acabado enquanto o navegador pedia permissão.
+	if (!conectado()) {
+		stopMediaStream();
 		return;
 	}
 
@@ -674,9 +526,9 @@ btnRecToggle.addEventListener('click', () => {
 function updateRecordingUIState() {
 	const isPaused = recordingState === 'paused';
 	recordingRow1.classList.toggle('state-paused', isPaused);
-	btnRecPlayPause.style.display = isPaused ? 'inline-flex' : 'none';
+	btnRecPlayPause.style.display = isPaused ? 'grid' : 'none';
 	btnRecToggle.textContent = isPaused ? 'Continuar gravação' : 'Pausar gravação';
-	if (isPaused) setPreviewIcon('play_arrow');
+	if (isPaused) setPreviewIcon('play');
 }
 
 // --- Preview do que já foi gravado (só disponível pausado) ---
@@ -691,7 +543,7 @@ btnRecPlayPause.addEventListener('click', () => {
 			setPreviewIcon('pause');
 		} else {
 			previewAudioEl.pause();
-			setPreviewIcon('play_arrow');
+			setPreviewIcon('play');
 		}
 		return;
 	}
@@ -702,7 +554,7 @@ btnRecPlayPause.addEventListener('click', () => {
 
 	previewAudioEl.addEventListener('timeupdate', updatePreviewProgress);
 	previewAudioEl.addEventListener('ended', () => {
-		setPreviewIcon('play_arrow');
+		setPreviewIcon('play');
 		resetPreviewProgress();
 	});
 
@@ -748,9 +600,9 @@ function discardPreviewAudio() {
 	resetPreviewProgress();
 }
 
-function setPreviewIcon(iconName) {
-	const icon = btnRecPlayPause.querySelector('md-icon');
-	if (icon) icon.textContent = iconName;
+function setPreviewIcon(name) {
+	setIcon(btnRecPlayPause, name);
+	btnRecPlayPause.setAttribute('aria-label', name === 'pause' ? 'Pausar gravação' : 'Ouvir gravação');
 }
 
 // --- Cancelar ---
@@ -781,7 +633,7 @@ function stopMediaStream() {
 btnRecSend.addEventListener('click', finishAndSendRecording);
 
 function finishAndSendRecording() {
-	if (!mediaRecorder) return;
+	if (!mediaRecorder || !conectado()) return;
 	if (previewAudioEl) { discardPreviewAudio(); }
 
 	const durationSeconds = Math.max(1, Math.round(recordingElapsedMs / 1000));
@@ -920,15 +772,16 @@ async function computeWaveformPeaks(blob, barCount) {
 
 // --- Renderização da bolha de mensagem de áudio ---
 function printAudioMessage({ url, duration, peaks }, type) {
-	const area = document.getElementById('chatMessagesArea');
 	const bubble = document.createElement('div');
 	bubble.className = `message-bubble audio-bubble ${type}`;
 
 	const audioEl = new Audio(url);
 
-	const playBtn = document.createElement('button');
-	playBtn.className = 'audio-play-btn';
-	playBtn.innerHTML = '<md-icon>play_arrow</md-icon>';
+	const playBtn = createIconButton('play', 'Ouvir áudio');
+	const setPlaying = (playing) => {
+		setIcon(playBtn, playing ? 'pause' : 'play');
+		playBtn.setAttribute('aria-label', playing ? 'Pausar áudio' : 'Ouvir áudio');
+	};
 
 	const timer = document.createElement('span');
 	timer.className = 'audio-timer';
@@ -943,13 +796,10 @@ function printAudioMessage({ url, duration, peaks }, type) {
 		waveform.appendChild(bar);
 	});
 
-	const restartBtn = document.createElement('button');
-	restartBtn.className = 'audio-restart-btn';
-	restartBtn.innerHTML = '<md-icon>skip_previous</md-icon>';
+	const restartBtn = createIconButton('rotate-ccw', 'Ouvir do início');
 
 	bubble.append(playBtn, timer, waveform, restartBtn);
-	area.appendChild(bubble);
-	area.scrollTop = area.scrollHeight;
+	addBubble(bubble);
 
 	playBtn.addEventListener('click', () => {
 		if (audioEl.paused) audioEl.play();
@@ -962,15 +812,15 @@ function printAudioMessage({ url, duration, peaks }, type) {
 	});
 
 	audioEl.addEventListener('play', () => {
-		playBtn.querySelector('md-icon').textContent = 'pause';
+		setPlaying(true);
 	});
 
 	audioEl.addEventListener('pause', () => {
-		playBtn.querySelector('md-icon').textContent = 'play_arrow';
+		setPlaying(false);
 	});
 
 	audioEl.addEventListener('ended', () => {
-		playBtn.querySelector('md-icon').textContent = 'play_arrow';
+		setPlaying(false);
 		timer.textContent = `${duration}"`;
 		waveform.querySelectorAll('.wave-bar').forEach(bar => bar.classList.remove('played'));
 	});
@@ -991,17 +841,18 @@ function printAudioMessage({ url, duration, peaks }, type) {
 
 // --- Renderização da bolha de mensagem de imagem ---
 function printImageMessage(dataUrl, caption, type) {
-	const area = document.getElementById('chatMessagesArea');
 	const bubble = document.createElement('div');
 	bubble.className = `message-bubble image-bubble ${type}`;
 
-	const photoWrap = document.createElement('div');
+	const photoWrap = document.createElement('button');
+	photoWrap.type = 'button';
+	photoWrap.setAttribute('aria-label', 'Ampliar imagem');
 	photoWrap.className = 'image-bubble-photo';
 
 	const img = document.createElement('img');
 	img.src = dataUrl;
 	img.loading = 'lazy';
-	img.alt = 'Imagem enviada';
+	img.alt = type === 'sent' ? 'Imagem enviada' : 'Imagem recebida';
 	photoWrap.appendChild(img);
 
 	photoWrap.addEventListener('click', () => openImageLightbox(dataUrl));
@@ -1014,8 +865,7 @@ function printImageMessage(dataUrl, caption, type) {
 		bubble.appendChild(captionEl);
 	}
 
-	area.appendChild(bubble);
-	area.scrollTop = area.scrollHeight;
+	addBubble(bubble);
 }
 
 // ==========================================
@@ -1046,14 +896,14 @@ function openImageLightbox(dataUrl) {
 	lightboxPanX = 0;
 	lightboxPanY = 0;
 	applyLightboxTransform();
-	imageLightboxEl.style.display = 'flex';
+	imageLightboxEl.showModal();
 }
 
-function closeImageLightbox() {
-	imageLightboxEl.style.display = 'none';
-	lightboxImageEl.src = '';
+// O evento 'close' cobre o botão e também a tecla Esc.
+imageLightboxEl.addEventListener('close', () => {
+	lightboxImageEl.removeAttribute('src');
 	currentLightboxDataUrl = null;
-}
+});
 
 function setLightboxZoom(zoom) {
 	lightboxZoom = Math.min(LIGHTBOX_MAX_ZOOM, Math.max(LIGHTBOX_MIN_ZOOM, zoom));
@@ -1068,7 +918,7 @@ function applyLightboxTransform() {
 	lightboxImageEl.style.transform = `translate(${lightboxPanX}px, ${lightboxPanY}px) scale(${lightboxZoom})`;
 }
 
-document.getElementById('btnLightboxClose').addEventListener('click', closeImageLightbox);
+document.getElementById('btnLightboxClose').addEventListener('click', () => imageLightboxEl.close());
 document.getElementById('btnLightboxZoomIn').addEventListener('click', () => setLightboxZoom(lightboxZoom + LIGHTBOX_ZOOM_STEP));
 document.getElementById('btnLightboxZoomOut').addEventListener('click', () => setLightboxZoom(lightboxZoom - LIGHTBOX_ZOOM_STEP));
 
@@ -1105,7 +955,8 @@ document.getElementById('btnLightboxShare').addEventListener('click', async () =
 		} else if (navigator.share) {
 			await navigator.share({ url: currentLightboxDataUrl });
 		} else {
-			alert('Compartilhamento não é suportado neste navegador.');
+			imageLightboxEl.close();
+			avisar('Este navegador não compartilha imagens. Use o botão de baixar.');
 		}
 	} catch (err) {
 		if (err.name !== 'AbortError') console.error('Erro ao compartilhar imagem:', err);
@@ -1118,9 +969,12 @@ document.getElementById('btnLightboxCopy').addEventListener('click', async () =>
 	try {
 		const pngBlob = await dataUrlToPngBlob(currentLightboxDataUrl);
 		await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+		imageLightboxEl.close();
+		avisar('Imagem copiada.');
 	} catch (err) {
 		console.error('Erro ao copiar imagem:', err);
-		alert('Não foi possível copiar a imagem neste navegador.');
+		imageLightboxEl.close();
+		avisar('Não foi possível copiar. Use o botão de baixar.');
 	}
 });
 
@@ -1153,86 +1007,74 @@ document.getElementById('btnLightboxDownload').addEventListener('click', () => {
 // ==========================================
 // 5. INTERFACE (UI)
 // ==========================================
+const chatScreen = document.getElementById('chatScreen');
+const messagesArea = document.getElementById('chatMessagesArea');
+const nameEl = document.getElementById('chatTargetName');
+const statusEl = document.getElementById('chatStatus');
+const avatarEl = document.getElementById('chatTargetAvatar');
+const genderIconEl = document.getElementById('chatTargetGenderIcon');
+const btnSkip = document.getElementById('btnSkip');
+
+function setEstado(estado, nome, status) {
+	chatScreen.dataset.estado = estado;
+	nameEl.textContent = nome;
+	statusEl.textContent = status;
+	resetSkipConfirm();
+	if (estado !== 'conectado' && recordingState !== 'idle') cancelRecording(); // solta o microfone
+}
+
 function setGenderIcon(gender) {
-	const genderIcon = document.getElementById('chatTargetGenderIcon');
-	if (!genderIcon) return;
-
-	genderIcon.classList.remove('gender-male', 'gender-female', 'gender-unknown');
-
-	if (gender === 'masculino') {
-		genderIcon.innerText = 'male';
-		genderIcon.classList.add('gender-male');
-		genderIcon.style.display = 'inline-block';
-	} else if (gender === 'feminino') {
-		genderIcon.innerText = 'female';
-		genderIcon.classList.add('gender-female');
-		genderIcon.style.display = 'inline-block';
-	} else {
-		genderIcon.innerText = 'question_mark';
-		genderIcon.classList.add('gender-unknown');
-		genderIcon.style.display = 'inline-block';
-	}
-}
-
-function hideGenderIcon() {
-	const genderIcon = document.getElementById('chatTargetGenderIcon');
-	if (genderIcon) genderIcon.style.display = 'none';
-}
-
-function setStatus(statusText, icon = 'person_search') {
-	document.getElementById('chatTargetName').innerText = statusText;
-	document.getElementById('chatTargetAvatar').style.display = 'none';
-	const fallbackIcon = document.getElementById('chatTargetIconFallback');
-	fallbackIcon.style.display = 'flex';
-	fallbackIcon.querySelector('span').innerText = icon;
-	hideGenderIcon();
-}
-
-function setDisconnectedUI(statusText) {
-	const headerInfo = document.querySelector('.chat-header-info');
-	headerInfo.classList.remove('is-searching');
-	setStatus(statusText, 'person_cancel');
-}
-
-function setPartnerName(name) {
-	document.getElementById('chatTargetName').innerText = name;
+	const known = { masculino: ['mars', 'gender-male', 'Masculino'], feminino: ['venus', 'gender-female', 'Feminino'] }[gender];
+	genderIconEl.toggleAttribute('hidden', !known);
+	if (!known) return;
+	setIcon(genderIconEl, known[0]);
+	genderIconEl.classList.remove('gender-male', 'gender-female');
+	genderIconEl.classList.add(known[1]);
+	genderIconEl.setAttribute('aria-label', known[2]);
 }
 
 function setSearchingUI() {
-	const headerInfo = document.querySelector('.chat-header-info');
-	headerInfo.classList.add('is-searching'); // Liga as animações CSS
-	
-	document.getElementById('chatTargetName').innerText = "Procurando alguém...";
-	document.getElementById('chatTargetAvatar').style.display = 'none';
-	
-	const fallbackIcon = document.getElementById('chatTargetIconFallback');
-	fallbackIcon.style.display = 'flex'; // ou 'block', dependendo do seu CSS base
-	fallbackIcon.querySelector('span').innerText = 'person_search';
+	setEstado('procurando', 'Anonimus.space', 'Procurando alguém');
+	setGenderIcon(null);
+	avatarEl.hidden = true;
+}
 
-	hideGenderIcon();
+function setEndedUI(titulo, motivo) {
+	// Com o nome mantido, dá para saber de quem era a conversa que ficou na tela.
+	const tinhaConversa = chatScreen.dataset.estado === 'conectado';
+	setEstado('encerrado', tinhaConversa ? nameEl.textContent : titulo, tinhaConversa ? titulo : '');
+	document.getElementById('endReason').textContent = motivo;
+	document.getElementById('btnNext').textContent = tinhaConversa ? 'Encontrar outra pessoa' : 'Tentar de novo';
+	if (leaveDialog.open) leaveDialog.close();
+	messagesArea.scrollTop = messagesArea.scrollHeight;
 }
 
 function setPartnerUI(partnerInfo) {
-	const headerInfo = document.querySelector('.chat-header-info');
-	headerInfo.classList.remove('is-searching'); // Desliga as animações imediatamente
-	
-	document.getElementById('chatTargetName').innerText = partnerInfo.name || "Anônimo";
+	const nome = String(partnerInfo.name || 'Anônimo').slice(0, 40);
+	setEstado('conectado', nome, 'Conectado');
 	setGenderIcon(partnerInfo.gender);
-	
-	const fallbackIcon = document.getElementById('chatTargetIconFallback');
-	
-	if (partnerInfo.avatar && partnerInfo.avatar.startsWith('data:image')) {
-		const avatarImg = document.getElementById('chatTargetAvatar');
-		avatarImg.src = partnerInfo.avatar;
-		avatarImg.style.display = 'block';
-		fallbackIcon.style.display = 'none';
-	} else {
-		document.getElementById('chatTargetAvatar').style.display = 'none';
-		fallbackIcon.style.display = 'flex';
-		fallbackIcon.querySelector('span').innerText = 'person'; // Tira a lupa e bota o boneco
-	}
+
+	const temFoto = typeof partnerInfo.avatar === 'string' && partnerInfo.avatar.startsWith('data:image');
+	avatarEl.hidden = !temFoto;
+	if (temFoto) avatarEl.src = partnerInfo.avatar;
+
+	const inicio = document.createElement('div');
+	inicio.className = 'inicio';
+	const titulo = document.createElement('strong');
+	titulo.textContent = `Você encontrou ${nome}`;
+	inicio.append(titulo, 'Mande a primeira mensagem.');
+	messagesArea.replaceChildren(inicio);
+
+	if (matchMedia('(pointer: fine)').matches) chatInput.focus(); // no celular, abriria o teclado
 }
 
+// Toda bolha entra por aqui: tira a mensagem de início e rola até o fim.
+function addBubble(bubble) {
+	const inicio = messagesArea.querySelector('.inicio');
+	if (inicio) inicio.remove();
+	messagesArea.appendChild(bubble);
+	messagesArea.scrollTop = messagesArea.scrollHeight;
+}
 
 function parseSimpleMarkdown(rawText) {
 	// 1. Escapa HTML para evitar injeção de código pelo parceiro remoto
@@ -1268,30 +1110,50 @@ function parseSimpleMarkdown(rawText) {
 }
 
 function printMessage(text, type) {
-	const area = document.getElementById('chatMessagesArea');
 	const bubble = document.createElement('div');
 	bubble.className = `message-bubble ${type}`;
 	bubble.innerHTML = `<p>${parseSimpleMarkdown(text)}</p>`;
-	area.appendChild(bubble);
-	area.scrollTop = area.scrollHeight;
+	addBubble(bubble);
 }
 
 function skipPartner() {
-	if (peerConnection) {
-		peerConnection.close();
-		peerConnection = null;
-	}
-	
-	if (currentRoomId) {
-		remove(ref(db, `rooms/${currentRoomId}`));
-		currentRoomId = null;
-	}
-	
-	partnerData = null;
-	document.getElementById('chatMessagesArea').innerHTML = ''; 
-	setSearchingUI(); 
-	findMatch(); 
+	messagesArea.replaceChildren();
+	procurar(myData, eventosDaConexao);
 }
 
-document.addEventListener('DOMContentLoaded', findMatch);
-document.getElementById('btnSkip').addEventListener('click', skipPartner);
+// Pular apaga a conversa, então pede um segundo toque.
+let skipTimer = null;
+function resetSkipConfirm() {
+	clearTimeout(skipTimer);
+	btnSkip.classList.remove('confirmar');
+	document.getElementById('skipLabel').textContent = 'Pular';
+}
+
+btnSkip.addEventListener('click', () => {
+	if (btnSkip.classList.contains('confirmar')) {
+		skipPartner();
+		return;
+	}
+	btnSkip.classList.add('confirmar');
+	document.getElementById('skipLabel').textContent = 'Confirmar';
+	skipTimer = setTimeout(resetSkipConfirm, 3000);
+});
+document.getElementById('btnNext').addEventListener('click', skipPartner);
+
+const leaveDialog = document.getElementById('leaveDialog');
+const goHome = () => { window.location.href = 'index.html'; };
+
+document.getElementById('btnBackChat').addEventListener('click', () => {
+	if (conectado()) {
+		leaveDialog.returnValue = '';
+		leaveDialog.showModal();
+	} else {
+		goHome();
+	}
+});
+leaveDialog.addEventListener('close', () => { if (leaveDialog.returnValue === 'sair') goHome(); });
+
+window.addEventListener('pagehide', encerrar); // avisa o parceiro na hora
+window.addEventListener('pageshow', e => { if (e.persisted) skipPartner(); });
+
+skipPartner();

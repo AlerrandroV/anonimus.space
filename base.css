@@ -1,0 +1,136 @@
+/* base.css - Cores, tipografia e peças comuns às duas telas.
+   Rosa é "você"; azul é "a outra pessoa". Vale para botões, balões e ilustração. */
+:root {
+	color-scheme: light;
+	--fundo: #fff1f2;
+	--bloco: #ffffff;
+	--bloco-2: #ffe4e6;
+	--texto: #2e0a16;
+	--texto-suave: #7a4453;
+	--linha: #f6cdd3;
+	--borda: #b06a7a;
+
+	--voce: #e11d48;
+	--voce-forte: #be123c;
+	--voce-texto: #be123c;
+	--outro: #2563eb;
+	--outro-forte: #1d4ed8;
+	--outro-texto: #1d4ed8;
+	--outro-suave: #dbe7ff;
+	--sobre-cor: #ffffff;
+
+	--raio: 16px;
+	--raio-bloco: 28px;
+	--rapido: 180ms ease-out;
+}
+
+:root.dark-theme {
+	color-scheme: dark;
+	--fundo: #14090d;
+	--bloco: #21121a;
+	--bloco-2: #321c26;
+	--texto: #fdeaee;
+	--texto-suave: #cfa8b3;
+	--linha: #432733;
+	--borda: #956878;
+
+	--voce-texto: #fb7185;
+	--outro-texto: #9dbcff;
+	--outro-suave: #1c2c52;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+	margin: 0;
+	background: var(--fundo);
+	color: var(--texto);
+	font: 500 1rem/1.5 'Plus Jakarta Sans', system-ui, sans-serif;
+	-webkit-tap-highlight-color: transparent;
+}
+
+h1, h2, h3, p { margin: 0; }
+button, input, textarea { font: inherit; color: inherit; }
+button, label, summary { cursor: pointer; touch-action: manipulation; }
+button:disabled { cursor: not-allowed; }
+
+:focus-visible {
+	outline: 3px solid var(--outro-texto);
+	outline-offset: 2px;
+}
+
+.icone { width: 24px; height: 24px; flex-shrink: 0; display: block; }
+
+.so-leitor {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+/* ---------- Botões ---------- */
+.botao {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	min-height: 52px;
+	padding: 0 24px;
+	border: 0;
+	border-radius: var(--raio);
+	background: var(--outro);
+	color: var(--sobre-cor);
+	font-weight: 700;
+	transition: background-color var(--rapido);
+}
+.botao:hover { background: var(--outro-forte); }
+
+.botao-suave { background: var(--bloco-2); color: var(--texto); }
+.botao-suave:hover { background: var(--linha); }
+
+.botao-icone {
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	flex-shrink: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 14px;
+	background: transparent;
+	transition: background-color var(--rapido);
+}
+.botao-icone:hover { background: var(--bloco-2); }
+
+/* ---------- Encontro: os dois balões da marca ---------- */
+.encontro { display: flex; }
+.encontro i {
+	display: block;
+	width: var(--tamanho, 28px);
+	aspect-ratio: 1;
+	border-radius: 50%;
+}
+.encontro i:first-child { background: var(--voce); border-bottom-left-radius: 12%; }
+.encontro i:last-child { background: var(--outro); border-bottom-right-radius: 12%; margin-left: calc(var(--tamanho, 28px) * -.22); }
+
+/* ---------- Diálogos e avisos ---------- */
+.dialogo {
+	width: min(440px, calc(100vw - 32px));
+	padding: 24px;
+	border: 0;
+	border-radius: var(--raio-bloco);
+	background: var(--bloco);
+	color: var(--texto);
+}
+.dialogo::backdrop { background: rgb(20 9 13 / .7); }
+.dialogo h2 { font-size: 1.375rem; font-weight: 800; line-height: 1.25; letter-spacing: -.01em; }
+.dialogo p { margin-top: 8px; color: var(--texto-suave); }
+.dialogo-acoes { display: flex; gap: 12px; margin-top: 24px; }
+.dialogo-acoes .botao { flex: 1; padding: 0 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after { animation: none !important; transition: none !important; }
+}
