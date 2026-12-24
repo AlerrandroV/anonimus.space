@@ -122,6 +122,35 @@ main { flex: 1; display: flex; }
 .escolha-outro input:checked + span { background: var(--outro); }
 .opcoes input:focus-visible + span { outline: 3px solid var(--texto); outline-offset: 2px; }
 
+/* ---------- IP oculto ---------- */
+.privado { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.privado strong { display: block; font-weight: 700; }
+.privado small { display: block; color: var(--texto-suave); font-size: .875rem; line-height: 1.4; }
+.privado input {
+	appearance: none;
+	width: 56px;
+	height: 32px;
+	margin: 0;
+	padding: 4px;
+	flex-shrink: 0;
+	border: 2px solid var(--borda);
+	border-radius: 16px;
+	background: var(--bloco);
+	cursor: pointer;
+	transition: background-color var(--rapido);
+}
+.privado input::after {
+	content: '';
+	display: block;
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	background: var(--borda);
+	transition: transform var(--rapido);
+}
+.privado input:checked { border-color: var(--voce); background: var(--voce); }
+.privado input:checked::after { background: var(--sobre-cor); transform: translateX(24px); }
+
 /* ---------- Termos e início ---------- */
 .termos { border-radius: var(--raio); background: var(--bloco); }
 .termos summary {

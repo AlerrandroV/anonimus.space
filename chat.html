@@ -31,8 +31,8 @@
 					<p id="chatStatus" role="status">Procurando alguém</p>
 				</div>
 			</div>
-			<button type="button" class="botao-icone" data-tema aria-label="Trocar tema">
-				<svg class="icone" aria-hidden="true"><use href="icones.svg#sun"/></svg>
+			<button type="button" id="btnReport" class="botao-icone denunciar" aria-label="Denunciar ou bloquear">
+				<svg class="icone" aria-hidden="true"><use href="icones.svg#flag"/></svg>
 			</button>
 			<button type="button" id="btnSkip" class="botao botao-suave pular">
 				<span id="skipLabel">Pular</span>
@@ -51,6 +51,7 @@
 		<section class="fim">
 			<p id="endReason"></p>
 			<button type="button" id="btnNext" class="botao">Encontrar outra pessoa</button>
+			<button type="button" id="btnReportEnd" class="botao botao-suave" hidden>Denunciar ou bloquear</button>
 		</section>
 
 		<footer class="rodape" id="chatFooter">
@@ -111,6 +112,27 @@
 		<form method="dialog" class="dialogo-acoes">
 			<button class="botao botao-suave" value="ficar">Ficar</button>
 			<button class="botao" value="sair">Sair</button>
+		</form>
+	</dialog>
+
+	<dialog id="reportDialog" class="dialogo" aria-labelledby="reportTitle">
+		<form method="dialog" id="reportForm">
+			<h2 id="reportTitle">O que aconteceu?</h2>
+			<p>A conversa termina e vocês não se encontram de novo. As mensagens não são enviadas na denúncia.</p>
+			<fieldset class="motivos">
+				<legend class="so-leitor">Motivo da denúncia</legend>
+				<label><input type="radio" name="motivo" value="menor" required> Envolve menor de idade</label>
+				<label><input type="radio" name="motivo" value="nudez"> Nudez ou conteúdo sexual</label>
+				<label><input type="radio" name="motivo" value="assedio"> Assédio ou ameaça</label>
+				<label><input type="radio" name="motivo" value="odio"> Discurso de ódio</label>
+				<label><input type="radio" name="motivo" value="golpe"> Golpe ou spam</label>
+				<label><input type="radio" name="motivo" value="outro"> Outro motivo</label>
+			</fieldset>
+			<div class="dialogo-acoes">
+				<button class="botao botao-suave" value="bloquear" formnovalidate>Só bloquear</button>
+				<button class="botao" value="denunciar">Denunciar</button>
+			</div>
+			<button class="botao cancelar" value="" formnovalidate>Cancelar</button>
 		</form>
 	</dialog>
 

@@ -12,11 +12,12 @@
     },
 
     // Um lugar por pessoa. Só o dono cria ou apaga; os outros só podem gravar "match".
+    // Fica de fora quem foi banido, ou denunciado por 5 pessoas e há menos de 24 h.
     "fila": {
       ".read": "auth != null",
       ".indexOn": ["ts"],
       "$uid": {
-        ".write": "auth != null && $uid === auth.uid && (!newData.exists() || (!data.exists() && !newData.child('match').exists()))",
+        ".write": "auth != null && $uid === auth.uid && (!newData.exists() || (!data.exists() && !newData.child('match').exists() && !root.child('banidos').child(auth.uid).exists() && !(root.child('contagem').child(auth.uid).exists() && root.child('contagem').child(auth.uid).child('n').val() >= 5 && root.child('contagem').child(auth.uid).child('ts').val() > now - 86400000)))",
         ".validate": "newData.hasChildren(['genero', 'interesse', 'ts'])",
         "genero": { ".validate": "newData.isString() && newData.val().matches(/^(masculino|feminino|neutro)$/)" },
         "interesse": { ".validate": "newData.isString() && newData.val().matches(/^(masculino|feminino|neutro)$/)" },
@@ -24,8 +25,9 @@
 
         // Só dá para reservar alguém livre, estando livre, e abrindo mão do próprio
         // lugar na mesma operação. É isto que impede dois matches com a mesma pessoa.
+        // Bloqueio de qualquer lado impede o par, e o encontro precisa ficar registrado.
         "match": {
-          ".write": "auth != null && $uid !== auth.uid && data.parent().exists() && !data.exists() && newData.child('uid').val() === auth.uid && root.child('fila').child(auth.uid).exists() && !root.child('fila').child(auth.uid).child('match').exists() && !newData.parent().parent().child(auth.uid).exists()",
+          ".write": "auth != null && $uid !== auth.uid && data.parent().exists() && !data.exists() && newData.child('uid').val() === auth.uid && root.child('fila').child(auth.uid).exists() && !root.child('fila').child(auth.uid).child('match').exists() && !newData.parent().parent().child(auth.uid).exists() && !root.child('bloqueios').child($uid).child(auth.uid).exists() && !root.child('bloqueios').child(auth.uid).child($uid).exists() && newData.parent().parent().parent().child('encontros').child(auth.uid).child($uid).val() === now && newData.parent().parent().parent().child('encontros').child($uid).child(auth.uid).val() === now",
           ".validate": "newData.hasChildren(['uid', 'sala'])",
           "uid": { ".validate": "newData.isString()" },
           "sala": { ".validate": "newData.isString() && newData.parent().parent().parent().parent().child('salas').child(newData.val()).child('membros').hasChildren([auth.uid, $uid])" },
@@ -33,6 +35,56 @@
         },
         "$outro": { ".validate": false }
       }
+    },
+
+    // Quem já conversou com quem. Só nasce junto com um match; é o que dá direito a denunciar.
+    "encontros": {
+      "$eu": {
+        ".read": "auth != null && $eu === auth.uid",
+        "$outro": {
+          ".write": "auth != null && (($eu === auth.uid && !newData.exists()) || (newData.val() === now && (($eu === auth.uid && !root.child('fila').child($outro).child('match').exists() && newData.parent().parent().parent().child('fila').child($outro).child('match').child('uid').val() === auth.uid) || ($outro === auth.uid && !root.child('fila').child($eu).child('match').exists() && newData.parent().parent().parent().child('fila').child($eu).child('match').child('uid').val() === auth.uid))))"
+        }
+      }
+    },
+
+    "bloqueios": {
+      "$eu": {
+        ".read": "auth != null && $eu === auth.uid",
+        "$outro": {
+          ".write": "auth != null && $eu === auth.uid && (!newData.exists() || root.child('encontros').child(auth.uid).child($outro).exists())",
+          ".validate": "newData.val() === true"
+        }
+      }
+    },
+
+    // Uma denúncia por pessoa, até 24 h depois da conversa. Só dá para ler no console.
+    "denuncias": {
+      "$alvo": {
+        "$quem": {
+          ".write": "auth != null && $quem === auth.uid && !data.exists() && newData.exists() && root.child('encontros').child(auth.uid).child($alvo).val() > now - 86400000 && newData.parent().parent().parent().child('contagem').child($alvo).child('ts').val() === now",
+          ".validate": "newData.hasChildren(['motivo', 'ts'])",
+          "motivo": { ".validate": "newData.isString() && newData.val().matches(/^(menor|nudez|assedio|odio|golpe|outro)$/)" },
+          "ts": { ".validate": "newData.val() === now" },
+          "$outro": { ".validate": false }
+        }
+      }
+    },
+
+    // Sobe exatamente 1 por denúncia nova. O próprio denunciado pode ver, para saber da suspensão.
+    "contagem": {
+      "$alvo": {
+        ".read": "auth != null && $alvo === auth.uid",
+        ".write": "auth != null && !root.child('denuncias').child($alvo).child(auth.uid).exists() && newData.parent().parent().child('denuncias').child($alvo).child(auth.uid).exists() && ((!data.exists() && newData.child('n').val() === 1) || newData.child('n').val() === data.child('n').val() + 1)",
+        ".validate": "newData.hasChildren(['n', 'ts'])",
+        "n": { ".validate": "newData.isNumber()" },
+        "ts": { ".validate": "newData.val() === now" },
+        "$outro": { ".validate": false }
+      }
+    },
+
+    // Banimento definitivo: crie banidos/<uid> = true no console.
+    "banidos": {
+      "$uid": { ".read": "auth != null && $uid === auth.uid" }
     },
 
     // Só os dois membros enxergam a sala.
