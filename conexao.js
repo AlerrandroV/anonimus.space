@@ -8,7 +8,9 @@
 //            Firebase, liberando uma das 100 conexões simultâneas do plano gratuito.
 // 4. RELAY   Se a rede bloquear o P2P, as mensagens passam pela própria sala, cifradas
 //            de ponta a ponta e apagadas na entrega. Substitui um servidor TURN pago.
-import { ref, set, update, push, get, remove, onValue, onChildAdded, onDisconnect, query, orderByChild, limitToFirst, serverTimestamp, goOffline, goOnline } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
+//            Também é o modo "ocultar meu IP": se um dos dois pedir, o WebRTC nem começa,
+//            porque é ele que mostra o IP de um para o outro.
+import { ref, set, update, push, get, remove, onValue, onChildAdded, onDisconnect, query, orderByChild, limitToFirst, serverTimestamp, increment, goOffline, goOnline } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
 import { db, entrar } from "./firebase.js";
 
 const rtcConfig = {
@@ -23,7 +25,10 @@ const LIMITE_TOTAL_MS = 20000;    // nem relay respondeu: parceiro sumiu, procur
 const NOVA_BUSCA_MS = 10000;      // rede de segurança enquanto espera na fila
 const EVITAR_REPETIDO_MS = 8000;  // prefere não cair de novo com quem acabou de sair
 
+const UM_DIA_MS = 86400000;
+
 let atual = null;
+let ultimoParceiro = null; // uid de quem dá para denunciar ou bloquear agora
 const vistosRecentemente = new Map(); // uid -> até quando evitar
 
 const combina = (a, b) =>
@@ -33,6 +38,7 @@ const combina = (a, b) =>
 // eventos: { aoProcurar(), aoConectar(perfil, modo), aoReceber(texto), aoDesconectar(), aoFalhar(erro) }
 export function procurar(perfil, eventos) {
 	encerrar();
+	ultimoParceiro = null;
 	atual = new Busca(perfil, eventos);
 	atual.iniciar();
 }
@@ -44,6 +50,38 @@ export function encerrar() {
 
 export const conectado = () => !!atual && atual.fase === 'conectado';
 
+// Encerra a conversa e bloqueia a pessoa; com motivo, também denuncia.
+// Funciona mesmo depois que ela já saiu.
+export async function bloquear(motivo = null) {
+	const alvo = ultimoParceiro;
+	if (!alvo) throw new Error('Ninguém para bloquear');
+	encerrar();
+	goOnline(db); // no modo direto estávamos fora do Firebase
+	const eu = await entrar();
+	const mudancas = { [`bloqueios/${eu}/${alvo}`]: true };
+	if (motivo) {
+		mudancas[`denuncias/${alvo}/${eu}`] = { motivo, ts: serverTimestamp() };
+		mudancas[`contagem/${alvo}`] = { n: increment(1), ts: serverTimestamp() };
+	}
+	await comLimite(update(ref(db), mudancas), 10000);
+	if (ultimoParceiro === alvo) ultimoParceiro = null;
+	if (!atual) goOffline(db);
+}
+
+// Um chat por navegador: duas abas teriam a mesma conta e brigariam pelo lugar na fila.
+let abaUnica = null;
+function reservarAba() {
+	if (!navigator.locks) return Promise.resolve();
+	abaUnica ??= new Promise((ok, falha) => {
+		// A espera curta cobre o recarregar, quando a página anterior ainda está saindo.
+		navigator.locks.request('anonimus-chat', { signal: AbortSignal.timeout(2000) }, () => {
+			ok();
+			return new Promise(() => {}); // segura até a aba fechar
+		}).catch(() => { abaUnica = null; falha(erroCom('outra-aba')); });
+	});
+	return abaUnica;
+}
+
 // Devolve false se não há ninguém conectado.
 export function enviar(texto) {
 	if (!conectado()) return false;
@@ -54,6 +92,7 @@ export function enviar(texto) {
 class Busca {
 	constructor(perfil, eventos) {
 		this.perfil = perfil;
+		this.privado = perfil.privado !== false;
 		this.eventos = eventos;
 		this.fase = 'inicio'; // inicio | fila | sala | conectado | fim
 		this.modo = null;     // null | p2p | relay
@@ -67,6 +106,8 @@ class Busca {
 	async iniciar() {
 		this.eventos.aoProcurar();
 		try {
+			await reservarAba();
+			if (!this.viva) return;
 			goOnline(db);
 			this.uid = await entrar();
 			if (this.viva) await this.entrarNaFila();
@@ -89,7 +130,12 @@ class Busca {
 		await onDisconnect(this.meuLugar).remove();
 		await remove(this.meuLugar);
 		if (!this.viva) return;
-		await set(this.meuLugar, { ...eu, ts: serverTimestamp() });
+		try {
+			await set(this.meuLugar, { ...eu, ts: serverTimestamp() });
+		} catch (erro) {
+			throw await this.suspenso() ? erroCom('suspenso') : erro;
+		}
+		this.esquecerEncontrosAntigos();
 		if (!this.viva) { remove(this.meuLugar).catch(() => {}); return; }
 		this.fase = 'fila';
 
@@ -110,6 +156,22 @@ class Busca {
 		await this.procurarNaFila(eu);
 	}
 
+	async suspenso() {
+		const ler = async caminho => (await get(ref(db, `${caminho}/${this.uid}`))).val();
+		const [banido, contagem] = await Promise.all([ler('banidos'), ler('contagem')]).catch(() => []);
+		return !!banido || (!!contagem && contagem.n >= 5 && contagem.ts > Date.now() - UM_DIA_MS);
+	}
+
+	// Passado o prazo de denúncia, o registro não serve para mais nada.
+	async esquecerEncontrosAntigos() {
+		try {
+			const meus = ref(db, `encontros/${this.uid}`);
+			const velhos = {};
+			(await get(meus)).forEach(e => { if (e.val() < Date.now() - UM_DIA_MS) velhos[e.key] = null; });
+			if (Object.keys(velhos).length) await update(meus, velhos);
+		} catch { /* fica para a próxima */ }
+	}
+
 	async procurarNaFila(eu) {
 		if (this.fase !== 'fila' || this.reservando) return;
 		this.reservando = true;
@@ -128,6 +190,8 @@ class Busca {
 					await update(ref(db), {
 						[`fila/${this.uid}`]: null,
 						[`fila/${uid}/match`]: { uid: this.uid, sala },
+						[`encontros/${this.uid}/${uid}`]: serverTimestamp(),
+						[`encontros/${uid}/${this.uid}`]: serverTimestamp(),
 						[`salas/${sala}/membros`]: { [this.uid]: true, [uid]: true }
 					});
 				} catch {
@@ -154,6 +218,7 @@ class Busca {
 	async entrarNaSala(sala, parceiro, souQuemLiga) {
 		this.fase = 'sala';
 		this.parceiro = parceiro;
+		this.souQuemLiga = souQuemLiga;
 		this.limpar(); // solta os ouvintes e o timer da fila
 		this.salaRef = ref(db, `salas/${sala}`);
 		this.minhaCaixa = ref(db, `salas/${sala}/sinais/${this.uid}`);
@@ -170,14 +235,12 @@ class Busca {
 			this.chaves = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
 			const publica = await crypto.subtle.exportKey('raw', this.chaves.publicKey);
 			if (this.fase !== 'sala') return;
-			this.sinalizar({ t: 'chave', d: paraBase64(publica) });
+			this.sinalizar({ t: 'chave', d: paraBase64(publica), privado: this.privado });
 
 			// Se a sala sumir, o parceiro saiu. No modo direto isso é esperado.
 			this.limpezas.push(onValue(ref(db, `salas/${sala}/membros`), snap => {
 				if (!snap.exists()) this.salaSumiu();
 			}, () => this.salaSumiu()));
-
-			this.criarPeer(souQuemLiga);
 
 			this.limpezas.push(onChildAdded(ref(db, `salas/${sala}/sinais/${parceiro}`), snap => {
 				const bruto = snap.val();
@@ -187,13 +250,9 @@ class Busca {
 					.then(() => this.viva && this.tratarSinal(JSON.parse(bruto)))
 					.catch(erro => console.warn('Sinal ignorado:', erro));
 			}, () => this.salaSumiu()));
-
-			if (souQuemLiga && this.pc) {
-				await this.apresentar(await this.pc.createOffer());
-			}
 		} catch (erro) {
-			console.warn('P2P indisponível, usando relay:', erro);
-			this.usarRelay();
+			console.warn('Falha ao abrir a sala:', erro);
+			this.recomecar();
 		}
 	}
 
@@ -210,9 +269,11 @@ class Busca {
 		});
 	}
 
-	async tratarSinal({ t, d }) {
+	async tratarSinal({ t, d, privado }) {
 		if (t === 'chave') {
 			await this.derivarChave(d);
+			if (this.privado || privado) this.usarRelay();
+			else await this.iniciarP2P();
 		} else if (t === 'relay') {
 			this.usarRelay();
 		} else if (t === 'cifrado') {
@@ -234,6 +295,17 @@ class Busca {
 	}
 
 	// ---------- 3. DIRETO (P2P) ----------
+	async iniciarP2P() {
+		if (this.modo || this.fase !== 'sala') return;
+		try {
+			this.criarPeer(this.souQuemLiga);
+			if (this.souQuemLiga) await this.apresentar(await this.pc.createOffer());
+		} catch (erro) {
+			console.warn('P2P indisponível, usando relay:', erro);
+			this.usarRelay();
+		}
+	}
+
 	criarPeer(souQuemLiga) {
 		const pc = this.pc = new RTCPeerConnection(rtcConfig);
 		pc.onicecandidate = e => {
@@ -258,7 +330,9 @@ class Busca {
 	prepararCanal(canal) {
 		this.canal = canal;
 		const aberto = () => {
-			if (this.modo) return;
+			// O "olá" do parceiro pode chegar antes deste evento; o nosso precisa sair mesmo assim,
+			// senão só um dos lados se considera conectado.
+			if (this.modo === 'relay' || !this.viva) return;
 			clearTimeout(this.limiteP2P);
 			canal.send(JSON.stringify({ t: 'ola', d: this.cartao() }));
 		};
@@ -326,6 +400,7 @@ class Busca {
 		if (t === 'ola' && this.fase === 'sala') {
 			this.pararDesistencia();
 			this.fase = 'conectado';
+			ultimoParceiro = this.parceiro;
 			vistosRecentemente.set(this.parceiro, Infinity);
 			this.eventos.aoConectar(d && typeof d === 'object' ? d : {}, this.modo);
 		} else if (t === 'msg' && this.fase === 'conectado') {
@@ -369,6 +444,14 @@ class Busca {
 		if (salaRef && modo !== 'p2p') remove(salaRef).catch(() => {});
 		else if (!salaRef && meuLugar) remove(meuLugar).catch(() => {});
 	}
+}
+
+function erroCom(codigo) {
+	return Object.assign(new Error(codigo), { codigo });
+}
+
+function comLimite(promessa, ms) {
+	return Promise.race([promessa, new Promise((_, falha) => setTimeout(() => falha(erroCom('demorou')), ms))]);
 }
 
 function paraBase64(buffer) {

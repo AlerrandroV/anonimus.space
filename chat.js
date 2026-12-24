@@ -1,5 +1,5 @@
 // chat.js - Interface do chat. O pareamento e a conexão ficam em conexao.js.
-import { procurar, encerrar, enviar, conectado } from "./conexao.js";
+import { procurar, encerrar, enviar, conectado, bloquear } from "./conexao.js";
 
 const myDataStr = sessionStorage.getItem('anonimus_my_data');
 if (!myDataStr) window.location.href = 'index.html';
@@ -9,12 +9,20 @@ const eventosDaConexao = {
 	aoProcurar: () => setSearchingUI(),
 	aoConectar: (perfil, modo) => {
 		console.log(`Conectado (${modo === 'p2p' ? 'direto, P2P' : 'relay cifrado'})`);
-		setPartnerUI(perfil);
+		setPartnerUI(perfil, modo);
 	},
 	aoReceber: handleIncomingData,
 	aoDesconectar: () => setEndedUI('Desconectado', 'A outra pessoa saiu da conversa.'),
 	aoFalhar: (erro) => {
 		console.error('Falha ao conectar:', erro);
+		if (erro.codigo === 'suspenso') {
+			setEndedUI('Acesso suspenso', 'Você recebeu denúncias e não pode conversar no momento.');
+			return;
+		}
+		if (erro.codigo === 'outra-aba') {
+			setEndedUI('Chat já aberto', 'O chat está aberto em outra aba deste navegador. Feche a outra aba e tente de novo.');
+			return;
+		}
 		setEndedUI('Sem conexão', 'Não foi possível conectar. Verifique sua internet e tente de novo.');
 	}
 };
@@ -1045,13 +1053,14 @@ function setEndedUI(titulo, motivo) {
 	setEstado('encerrado', tinhaConversa ? nameEl.textContent : titulo, tinhaConversa ? titulo : '');
 	document.getElementById('endReason').textContent = motivo;
 	document.getElementById('btnNext').textContent = tinhaConversa ? 'Encontrar outra pessoa' : 'Tentar de novo';
+	btnReportEnd.hidden = !tinhaConversa; // dá para denunciar quem já saiu
 	if (leaveDialog.open) leaveDialog.close();
 	messagesArea.scrollTop = messagesArea.scrollHeight;
 }
 
-function setPartnerUI(partnerInfo) {
+function setPartnerUI(partnerInfo, modo) {
 	const nome = String(partnerInfo.name || 'Anônimo').slice(0, 40);
-	setEstado('conectado', nome, 'Conectado');
+	setEstado('conectado', nome, modo === 'p2p' ? 'Conexão direta' : 'IP oculto');
 	setGenderIcon(partnerInfo.gender);
 
 	const temFoto = typeof partnerInfo.avatar === 'string' && partnerInfo.avatar.startsWith('data:image');
@@ -1138,7 +1147,8 @@ btnSkip.addEventListener('click', () => {
 	document.getElementById('skipLabel').textContent = 'Confirmar';
 	skipTimer = setTimeout(resetSkipConfirm, 3000);
 });
-document.getElementById('btnNext').addEventListener('click', skipPartner);
+const btnNext = document.getElementById('btnNext');
+btnNext.addEventListener('click', skipPartner);
 
 const leaveDialog = document.getElementById('leaveDialog');
 const goHome = () => { window.location.href = 'index.html'; };
@@ -1152,6 +1162,42 @@ document.getElementById('btnBackChat').addEventListener('click', () => {
 	}
 });
 leaveDialog.addEventListener('close', () => { if (leaveDialog.returnValue === 'sair') goHome(); });
+
+const reportDialog = document.getElementById('reportDialog');
+const btnReportEnd = document.getElementById('btnReportEnd');
+
+const openReport = () => {
+	document.getElementById('reportForm').reset();
+	reportDialog.returnValue = '';
+	reportDialog.showModal();
+};
+document.getElementById('btnReport').addEventListener('click', openReport);
+btnReportEnd.addEventListener('click', openReport);
+
+reportDialog.addEventListener('close', async () => {
+	const acao = reportDialog.returnValue;
+	if (acao !== 'denunciar' && acao !== 'bloquear') return;
+	const denuncia = acao === 'denunciar';
+	const motivo = denuncia ? new FormData(document.getElementById('reportForm')).get('motivo') : null;
+
+	const envio = bloquear(motivo); // já encerra a conversa, sem esperar a rede
+	if (chatScreen.dataset.estado === 'conectado') setEndedUI('Conversa encerrada', '');
+	messagesArea.replaceChildren();
+	btnReportEnd.hidden = true;
+	const motivoEl = document.getElementById('endReason');
+	motivoEl.textContent = denuncia ? 'Enviando denúncia…' : 'Bloqueando…';
+	btnNext.disabled = true; // buscar de novo antes do fim poderia trazer a mesma pessoa
+	try {
+		await envio;
+		motivoEl.textContent = denuncia ? 'Denúncia enviada. Vocês não vão se encontrar de novo.' : 'Pessoa bloqueada. Vocês não vão se encontrar de novo.';
+	} catch (erro) {
+		console.error('Falha ao bloquear:', erro);
+		motivoEl.textContent = 'Não deu para enviar. Verifique sua internet e tente de novo.';
+		btnReportEnd.hidden = false;
+	} finally {
+		btnNext.disabled = false;
+	}
+});
 
 window.addEventListener('pagehide', encerrar); // avisa o parceiro na hora
 window.addEventListener('pageshow', e => { if (e.persisted) skipPartner(); });

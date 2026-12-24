@@ -66,11 +66,17 @@
 				</div>
 			</fieldset>
 
+			<label class="privado">
+				<span><strong>Ocultar meu IP</strong>
+					<small>Desligado, a conexão é direta e a outra pessoa pode descobrir seu IP.</small></span>
+				<input type="checkbox" role="switch" id="hide-ip" checked>
+			</label>
+
 			<details class="termos">
 				<summary>Termos de uso <svg class="icone" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
-				<p><strong>1. Privacidade:</strong> O Anonimus.space é uma plataforma P2P. Suas mensagens não são armazenadas em nossos servidores. Ao fechar o app, a conversa desaparece permanentemente.</p>
+				<p><strong>1. Privacidade:</strong> Com “Ocultar meu IP” ligado, as mensagens passam criptografadas pelo nosso banco de dados e são apagadas na entrega. Se os dois desligarem, a conexão é direta, e um pode descobrir o IP do outro. Ao fechar o app, a conversa desaparece. Guardamos um código anônimo do seu navegador, com quem ele conversou recentemente, seus bloqueios e as denúncias, para combater abusos.</p>
 				<p><strong>2. Conduta:</strong> É terminantemente proibido o uso desta plataforma para atividades ilegais, assédio, spam ou compartilhamento de conteúdo ilícito. Respeite o próximo.</p>
-				<p><strong>3. Responsabilidade:</strong> O anonimato não isenta o usuário das leis vigentes. Denúncias podem gerar o banimento do dispositivo através de hashes criptografados.</p>
+				<p><strong>3. Responsabilidade:</strong> O anonimato não isenta o usuário das leis vigentes. Quem for denunciado por várias pessoas fica suspenso e pode ser banido, por meio do código anônimo do navegador.</p>
 				<p><strong>4. Limitação:</strong> O uso é por sua conta e risco. O sistema atua apenas como uma ponte tecnológica e não tem controle sobre o conteúdo enviado entre os pares.</p>
 			</details>
 
@@ -107,6 +113,9 @@
 			// onDisconnect pede ao servidor para apagar o lugar se a aba fechar ou a rede cair.
 			onDisconnect(minhaPresenca).remove().then(() => set(minhaPresenca, true));
 		});
+
+		// Outra aba deste navegador usa o mesmo lugar e o apaga ao fechar: recoloca.
+		onValue(minhaPresenca, snap => { if (!snap.exists()) set(minhaPresenca, true); });
 
 		onValue(ref(db, 'usuarios_online'), snap => {
 			document.getElementById('online-count').textContent = snap.size;

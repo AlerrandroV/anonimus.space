@@ -15,6 +15,7 @@ const imagemCorte = $('image-to-crop');
 const anterior = JSON.parse(sessionStorage.getItem('anonimus_my_data') || 'null');
 if (anterior) {
 	$('input-nickname').value = anterior.name;
+	$('hide-ip').checked = anterior.privado !== false;
 	for (const [campo, valor] of [['genero', anterior.gender], ['interesse', anterior.interest]]) {
 		const opcao = form.querySelector(`input[name="${campo}"][value="${valor}"]`);
 		if (opcao) opcao.checked = true;
@@ -35,7 +36,8 @@ form.addEventListener('submit', e => {
 		name: $('input-nickname').value.trim() || 'Anônimo',
 		avatar: localStorage.getItem(CHAVE_FOTO) || '',
 		gender: dados.get('genero'),
-		interest: dados.get('interesse')
+		interest: dados.get('interesse'),
+		privado: $('hide-ip').checked
 	}));
 	window.location.href = 'chat.html';
 });
