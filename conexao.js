@@ -51,21 +51,21 @@ export function encerrar() {
 export const conectado = () => !!atual && atual.fase === 'conectado';
 
 // Encerra a conversa e bloqueia a pessoa; com motivo, também denuncia.
-// A cópia da conversa (texto) só vem quando quem denuncia autorizou.
+// A cópia da conversa (promessa de texto) só vem quando quem denuncia autorizou.
 // Funciona mesmo depois que ela já saiu.
-export async function bloquear(motivo = null, copia = null) {
+export async function bloquear(motivo = null, copiaPronta = null) {
 	const alvo = ultimoParceiro;
 	if (!alvo) throw new Error('Ninguém para bloquear');
 	encerrar();
 	goOnline(db); // no modo direto estávamos fora do Firebase
-	const eu = await entrar();
+	const [eu, copia] = await Promise.all([entrar(), copiaPronta]);
 	const mudancas = { [`bloqueios/${eu}/${alvo}`]: true };
 	if (motivo) {
 		mudancas[`denuncias/${alvo}/${eu}`] = { motivo, ts: serverTimestamp(), ...(copia && { copia: true }) };
 		if (copia) mudancas[`conversas/${alvo}/${eu}`] = copia;
 		mudancas[`contagem/${alvo}`] = { n: increment(1), ts: serverTimestamp() };
 	}
-	await comLimite(update(ref(db), mudancas), 10000);
+	await comLimite(update(ref(db), mudancas), copia ? 60000 : 10000);
 	if (ultimoParceiro === alvo) ultimoParceiro = null;
 	if (!atual) goOffline(db);
 }
