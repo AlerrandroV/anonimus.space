@@ -51,8 +51,9 @@ export function encerrar() {
 export const conectado = () => !!atual && atual.fase === 'conectado';
 
 // Encerra a conversa e bloqueia a pessoa; com motivo, também denuncia.
+// A cópia da conversa (texto) só vem quando quem denuncia autorizou.
 // Funciona mesmo depois que ela já saiu.
-export async function bloquear(motivo = null) {
+export async function bloquear(motivo = null, copia = null) {
 	const alvo = ultimoParceiro;
 	if (!alvo) throw new Error('Ninguém para bloquear');
 	encerrar();
@@ -60,7 +61,8 @@ export async function bloquear(motivo = null) {
 	const eu = await entrar();
 	const mudancas = { [`bloqueios/${eu}/${alvo}`]: true };
 	if (motivo) {
-		mudancas[`denuncias/${alvo}/${eu}`] = { motivo, ts: serverTimestamp() };
+		mudancas[`denuncias/${alvo}/${eu}`] = { motivo, ts: serverTimestamp(), ...(copia && { copia: true }) };
+		if (copia) mudancas[`conversas/${alvo}/${eu}`] = copia;
 		mudancas[`contagem/${alvo}`] = { n: increment(1), ts: serverTimestamp() };
 	}
 	await comLimite(update(ref(db), mudancas), 10000);

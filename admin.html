@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="theme-color" content="#14090d">
+	<meta name="robots" content="noindex">
+	<title>Denúncias | Anonimus.space</title>
+	<script src="tema.js"></script>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
+	<link rel="stylesheet" href="base.css">
+	<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+	<header class="topo">
+		<h1>Denúncias</h1>
+		<button type="button" id="sair" class="botao botao-suave" hidden>Sair</button>
+	</header>
+
+	<main>
+		<p id="carregando" role="status">Carregando…</p>
+
+		<form id="login" class="caixa" hidden>
+			<label for="email">E-mail</label>
+			<input type="email" id="email" autocomplete="username" required>
+			<label for="senha">Senha</label>
+			<input type="password" id="senha" autocomplete="current-password" required>
+			<p id="erro-login" class="erro" role="alert"></p>
+			<button class="botao">Entrar</button>
+		</form>
+
+		<section id="sem-acesso" class="caixa" hidden>
+			<h2>Esta conta ainda não é administradora</h2>
+			<p>No console do Firebase, em Realtime Database → Dados, crie <strong>admins</strong> e, dentro dele, o código abaixo com o valor booleano <strong>true</strong>. Depois recarregue esta página.</p>
+			<code id="meu-codigo"></code>
+			<button type="button" class="botao botao-suave" id="copiar">Copiar código</button>
+		</section>
+
+		<section id="painel" hidden>
+			<div class="abas" role="group" aria-label="Filtro">
+				<button type="button" data-aba="pendentes" aria-pressed="true">Pendentes <span></span></button>
+				<button type="button" data-aba="banidos" aria-pressed="false">Banidos <span></span></button>
+			</div>
+			<p id="erro-painel" class="erro" role="alert"></p>
+			<p id="vazio" class="vazio" hidden></p>
+			<ul id="lista"></ul>
+		</section>
+	</main>
+
+	<dialog id="confirmar" class="dialogo" aria-labelledby="confirmar-titulo">
+		<h2 id="confirmar-titulo"></h2>
+		<p id="confirmar-texto"></p>
+		<form method="dialog" class="dialogo-acoes">
+			<button class="botao botao-suave" value="">Cancelar</button>
+			<button class="botao" id="confirmar-sim" value="sim"></button>
+		</form>
+	</dialog>
+
+	<dialog id="conversa" class="dialogo" aria-labelledby="conversa-titulo">
+		<h2 id="conversa-titulo">Conversa</h2>
+		<p>Cópia enviada por quem denunciou. Não há como confirmar que ela não foi alterada.</p>
+		<ol id="mensagens"></ol>
+		<form method="dialog" class="dialogo-acoes"><button class="botao botao-suave">Fechar</button></form>
+	</dialog>
+
+	<script type="module" src="admin.js"></script>
+</body>
+</html>

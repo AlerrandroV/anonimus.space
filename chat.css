@@ -215,6 +215,9 @@
 .motivos label { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 .motivos input { width: 22px; height: 22px; margin: 0; flex-shrink: 0; accent-color: var(--outro); cursor: pointer; }
 .motivos + .dialogo-acoes { margin-top: 16px; }
+.dialogo-acoes.empilhadas { flex-direction: column; }
+.empilhadas .botao { flex: none; }
+.empilhadas .cancelar { margin-top: 0; }
 .cancelar { width: 100%; margin-top: 8px; background: none; color: var(--texto); }
 .cancelar:hover { background: var(--bloco-2); }
 
