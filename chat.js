@@ -780,6 +780,7 @@ async function computeWaveformPeaks(blob, barCount) {
 
 // --- Renderização da bolha de mensagem de áudio ---
 function printAudioMessage({ url, duration, peaks }, type) {
+	registrar(type, '[áudio]');
 	const bubble = document.createElement('div');
 	bubble.className = `message-bubble audio-bubble ${type}`;
 
@@ -849,6 +850,7 @@ function printAudioMessage({ url, duration, peaks }, type) {
 
 // --- Renderização da bolha de mensagem de imagem ---
 function printImageMessage(dataUrl, caption, type) {
+	registrar(type, `[foto] ${caption}`.trim());
 	const bubble = document.createElement('div');
 	bubble.className = `message-bubble image-bubble ${type}`;
 
@@ -1073,6 +1075,7 @@ function setPartnerUI(partnerInfo) {
 	titulo.textContent = `Você encontrou ${nome}`;
 	inicio.append(titulo, 'Mande a primeira mensagem.');
 	messagesArea.replaceChildren(inicio);
+	registro = [];
 
 	if (matchMedia('(pointer: fine)').matches) chatInput.focus(); // no celular, abriria o teclado
 }
@@ -1118,7 +1121,26 @@ function parseSimpleMarkdown(rawText) {
 	return text.replace(/\n/g, '<br>');
 }
 
+// Fica só na memória. Sai daqui apenas se a pessoa denunciar e autorizar a cópia.
+const MAX_REGISTRO = 300;
+const MAX_COPIA = 20000; // o mesmo limite de database.rules.json
+let registro = [];
+
+function registrar(type, texto) {
+	registro.push({ de: type === 'sent' ? 'denunciante' : 'denunciado', texto: texto.slice(0, 2000), ts: Date.now() });
+	if (registro.length > MAX_REGISTRO) registro.shift();
+}
+
+// As mensagens mais recentes que couberem, com o tempo em segundos desde a primeira.
+function copiaDaConversa() {
+	const mensagens = registro.map(({ de, texto, ts }) => ({ de, texto, seg: Math.round((ts - registro[0].ts) / 1000) }));
+	let copia;
+	while ((copia = JSON.stringify(mensagens)).length > MAX_COPIA) mensagens.shift();
+	return copia;
+}
+
 function printMessage(text, type) {
+	registrar(type, text);
 	const bubble = document.createElement('div');
 	bubble.className = `message-bubble ${type}`;
 	bubble.innerHTML = `<p>${parseSimpleMarkdown(text)}</p>`;
@@ -1174,13 +1196,31 @@ const openReport = () => {
 document.getElementById('btnReport').addEventListener('click', openReport);
 btnReportEnd.addEventListener('click', openReport);
 
-reportDialog.addEventListener('close', async () => {
+const copyDialog = document.getElementById('copyDialog');
+
+reportDialog.addEventListener('close', () => {
 	const acao = reportDialog.returnValue;
 	if (acao !== 'denunciar' && acao !== 'bloquear') return;
-	const denuncia = acao === 'denunciar';
-	const motivo = denuncia ? new FormData(document.getElementById('reportForm')).get('motivo') : null;
+	if (acao === 'bloquear') return concluir(null, null);
+	if (!registro.length) return concluir(motivoEscolhido(), null); // nada para copiar
+	copyDialog.returnValue = '';
+	copyDialog.showModal();
+});
 
-	const envio = bloquear(motivo); // já encerra a conversa, sem esperar a rede
+copyDialog.addEventListener('close', () => {
+	if (copyDialog.returnValue === 'com') concluir(motivoEscolhido(), copiaDaConversa());
+	else if (copyDialog.returnValue === 'sem') concluir(motivoEscolhido(), null);
+	else { // Voltar mantém o motivo marcado
+		reportDialog.returnValue = '';
+		reportDialog.showModal();
+	}
+});
+
+const motivoEscolhido = () => new FormData(document.getElementById('reportForm')).get('motivo');
+
+async function concluir(motivo, copia) {
+	const denuncia = !!motivo;
+	const envio = bloquear(motivo, copia); // já encerra a conversa, sem esperar a rede
 	if (chatScreen.dataset.estado === 'conectado') setEndedUI('Conversa encerrada', '');
 	messagesArea.replaceChildren();
 	btnReportEnd.hidden = true;
@@ -1189,6 +1229,7 @@ reportDialog.addEventListener('close', async () => {
 	btnNext.disabled = true; // buscar de novo antes do fim poderia trazer a mesma pessoa
 	try {
 		await envio;
+		registro = [];
 		motivoEl.textContent = denuncia ? 'Denúncia enviada. Vocês não vão se encontrar de novo.' : 'Pessoa bloqueada. Vocês não vão se encontrar de novo.';
 	} catch (erro) {
 		console.error('Falha ao bloquear:', erro);
@@ -1197,7 +1238,7 @@ reportDialog.addEventListener('close', async () => {
 	} finally {
 		btnNext.disabled = false;
 	}
-});
+}
 
 window.addEventListener('pagehide', encerrar); // avisa o parceiro na hora
 window.addEventListener('pageshow', e => { if (e.persisted) skipPartner(); });

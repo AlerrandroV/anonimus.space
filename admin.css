@@ -29,3 +29,10 @@ main { padding-bottom: 40px; }
 .pessoa details ul { margin: 0 0 12px; padding-left: 20px; }
 .acoes { display: flex; flex-wrap: wrap; gap: 12px; }
 .pessoa .detalhe + .acoes, .pessoa details[open] + .acoes { margin-top: 12px; }
+.ver { min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--texto); text-decoration: underline; }
+
+.dialogo { max-height: calc(100dvh - 32px); overflow-y: auto; }
+#mensagens { display: grid; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
+#mensagens li { padding: 10px 14px; border-radius: 12px; background: var(--bloco-2); overflow-wrap: anywhere; white-space: pre-wrap; }
+#mensagens strong { display: block; font-size: .875rem; }
+#mensagens .denunciado { border: 2px solid var(--voce); }

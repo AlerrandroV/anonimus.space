@@ -139,7 +139,7 @@ function cartao({ uid, denuncias, banido, menor, suspensoAte }, feitas, aberto) 
 		li.append(el('p', 'motivos', Object.entries(totais).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${MOTIVOS[m] || m}: ${n}`).join(', ')));
 		li.append(el('p', 'detalhe', `Última em ${data(denuncias[0].ts)}`));
 		const detalhes = el('details', '', el('summary', '', 'Ver cada denúncia'),
-			el('ul', 'detalhe', ...denuncias.map(d => el('li', '', `${data(d.ts)}: ${MOTIVOS[d.motivo] || d.motivo}, por ${apelido(d.quem)} (fez ${plural(feitas[d.quem], 'denúncia', 'denúncias')} ao todo)`))),
+			el('ul', 'detalhe', ...denuncias.map(d => el('li', '', `${data(d.ts)}: ${MOTIVOS[d.motivo] || d.motivo}, por ${apelido(d.quem)} (fez ${plural(feitas[d.quem], 'denúncia', 'denúncias')} ao todo)`, ...(d.copia ? [botaoConversa(uid, d)] : [])))),
 			el('p', 'detalhe', `Código completo: ${uid}`));
 		detalhes.dataset.uid = uid;
 		detalhes.open = aberto;
@@ -149,17 +149,27 @@ function cartao({ uid, denuncias, banido, menor, suspensoAte }, feitas, aberto) 
 	}
 
 	const acoes = el('div', 'acoes');
+	const comCopia = denuncias.filter(d => d.copia).length;
+	if (comCopia) topo.append(el('span', 'selo', plural(comCopia, 'conversa', 'conversas')));
 	const acao = (texto, classe, ...confirmacao) => {
 		const b = el('button', classe, texto);
 		b.type = 'button';
 		b.addEventListener('click', () => confirmar(...confirmacao, texto));
 		acoes.append(b);
 	};
+	const apagar = { [`denuncias/${uid}`]: null, [`contagem/${uid}`]: null, [`conversas/${uid}`]: null };
 	if (banido) {
 		acao('Desbanir', 'botao botao-suave', { [`banidos/${uid}`]: null }, `Desbanir ${apelido(uid)}?`, 'A pessoa volta a poder conversar. As denúncias continuam na lista.');
+		if (denuncias.length) acao('Apagar denúncias', 'botao botao-suave', apagar, `Apagar as denúncias de ${apelido(uid)}?`, 'Elas e as conversas enviadas são apagadas de vez. A pessoa continua banida.');
 	} else {
 		acao('Banir', 'botao', { [`banidos/${uid}`]: true }, `Banir ${apelido(uid)}?`, 'A pessoa não consegue mais entrar em conversas. Dá para desfazer na aba Banidos.');
-		acao('Descartar', 'botao botao-suave', { [`denuncias/${uid}`]: null, [`contagem/${uid}`]: null }, `Descartar as denúncias de ${apelido(uid)}?`, 'Elas são apagadas de vez, e a suspensão, se houver, acaba.');
+		acao('Descartar', 'botao botao-suave', apagar, `Descartar as denúncias de ${apelido(uid)}?`, 'Elas e as conversas enviadas são apagadas de vez, e a suspensão, se houver, acaba.');
+	}
+	if (comCopia) {
+		const b = el('button', 'botao botao-suave', 'Baixar para análise');
+		b.type = 'button';
+		b.addEventListener('click', () => baixar(uid, denuncias).catch(falhou));
+		acoes.append(b);
 	}
 	li.append(acoes);
 	return li;
@@ -169,6 +179,54 @@ document.querySelectorAll('[data-aba]').forEach(botao => botao.addEventListener(
 	aba = botao.dataset.aba;
 	desenhar();
 }));
+
+// ---------- Conversas enviadas ----------
+// O texto veio do navegador de quem denunciou: conferir o formato e nunca tratar como HTML.
+function lerConversa(json) {
+	try {
+		return JSON.parse(json).map(m => ({ de: m.de === 'denunciante' ? 'denunciante' : 'denunciado', texto: String(m.texto), seg: Number(m.seg) || 0 }));
+	} catch {
+		return [];
+	}
+}
+
+const relogio = seg => `${Math.floor(seg / 60)}:${String(Math.floor(seg % 60)).padStart(2, '0')}`;
+
+function botaoConversa(uid, { quem }) {
+	const b = el('button', 'ver', 'Ver conversa');
+	b.type = 'button';
+	b.addEventListener('click', async () => {
+		$('erro-painel').textContent = '';
+		try {
+			const mensagens = lerConversa((await get(ref(db, `conversas/${uid}/${quem}`))).val());
+			$('mensagens').replaceChildren(...(mensagens.length ? mensagens : [{ texto: 'Não foi possível ler esta conversa.' }]).map(m =>
+				m.de ? el('li', m.de, el('strong', '', `${m.de === 'denunciado' ? 'Denunciado' : 'Denunciante'}, ${relogio(m.seg)}`), m.texto) : el('li', '', m.texto)));
+			$('conversa').showModal();
+		} catch (erro) {
+			falhou(erro);
+		}
+	});
+	return b;
+}
+
+// Um arquivo por caso, sem os códigos das pessoas, para analisar fora daqui.
+async function baixar(uid, denuncias) {
+	$('erro-painel').textContent = '';
+	const conversas = (await get(ref(db, `conversas/${uid}`))).val() || {};
+	const caso = {
+		caso: uid.slice(-6),
+		denuncias: denuncias.map(d => ({
+			motivo: d.motivo,
+			data: new Date(d.ts).toISOString(),
+			conversa: d.copia ? lerConversa(conversas[d.quem]) : null
+		}))
+	};
+	const link = el('a');
+	link.href = URL.createObjectURL(new Blob([JSON.stringify(caso, null, 2)], { type: 'application/json' }));
+	link.download = `caso-${caso.caso}.json`;
+	link.click();
+	setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
 
 // ---------- Ações ----------
 let mudancas = null;
