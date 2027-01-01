@@ -13,6 +13,7 @@
 	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
 	<link rel="stylesheet" href="base.css">
 	<link rel="stylesheet" href="style.css">
+	<link rel="stylesheet" href="formulario.css">
 	<link rel="stylesheet" href="foto.css">
 	<script defer src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
 </head>
@@ -20,9 +21,14 @@
 	<header class="capa">
 		<div class="capa-topo">
 			<span class="marca">Anonimus.space</span>
-			<button type="button" class="botao-icone" data-tema aria-label="Trocar tema">
-				<svg class="icone" aria-hidden="true"><use href="icones.svg#sun"/></svg>
-			</button>
+			<div class="capa-botoes">
+				<button type="button" class="botao-icone" data-tema aria-label="Trocar tema">
+					<svg class="icone" aria-hidden="true"><use href="icones.svg#sun"/></svg>
+				</button>
+				<a href="config.html" class="botao-icone" aria-label="Perfil e configurações">
+					<svg class="icone" aria-hidden="true"><use href="icones.svg#sliders-horizontal"/></svg>
+				</a>
+			</div>
 		</div>
 		<div class="capa-texto">
 			<h1>Converse com alguém que você nunca viu.</h1>
@@ -81,6 +87,7 @@
 			<details class="termos">
 				<summary>Termos de uso <svg class="icone" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
 				<p><strong>1. Privacidade:</strong> Com “Ocultar meu IP” ligado, as mensagens passam criptografadas pelo nosso banco de dados e são apagadas na entrega. Se os dois desligarem, a conexão é direta, e um pode descobrir o IP do outro. Ao fechar o app, a conversa desaparece. Guardamos um código anônimo do seu navegador, com quem ele conversou recentemente, seus bloqueios e as denúncias, para combater abusos. Quem denuncia pode escolher enviar uma cópia da conversa, com textos, fotos e áudios dos dois lados, sem os nomes dos perfis. Quando a denúncia envolve menor de idade, só os textos são copiados. Só os administradores leem essa cópia, que pode ser analisada com ajuda de inteligência artificial e é apagada quando o caso é descartado.</p>
+				<p><strong>Conta (opcional):</strong> Quem entra com o Google pode ter um @ e um perfil público, com nome, foto e biografia, visível para quem souber o @. Seu e-mail fica só no sistema de login e não aparece para ninguém. O chat não mostra seu @ a quem conversa com você. Dá para apagar a conta nas configurações.</p>
 				<p><strong>2. Conduta:</strong> É terminantemente proibido o uso desta plataforma para atividades ilegais, assédio, spam ou compartilhamento de conteúdo ilícito. Respeite o próximo.</p>
 				<p><strong>3. Responsabilidade:</strong> O anonimato não isenta o usuário das leis vigentes. Quem for denunciado por várias pessoas, ou uma única vez por envolver menor de idade, fica suspenso por 24 horas e pode ser banido, por meio do código anônimo do navegador.</p>
 				<p><strong>4. Limitação:</strong> O uso é por sua conta e risco. O sistema atua apenas como uma ponte tecnológica e não tem controle sobre o conteúdo enviado entre os pares.</p>

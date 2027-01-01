@@ -1,7 +1,8 @@
 // foto.js - Foto de perfil: escolher e cortar uma imagem, ou abrir o editor de avatar.
 export const CHAVE_FOTO = 'anonimus_profile_pic';
 
-export function ligarFoto({ botao, remover, entrada, avatar, aoMudar = () => {} }) {
+// chave: onde guardar neste navegador; com null, só avisa por aoMudar.
+export function ligarFoto({ botao, remover, entrada, avatar, chave = CHAVE_FOTO, aoMudar = () => {} }) {
 	const mostrar = dataUrl => {
 		botao.style.backgroundImage = dataUrl ? `url(${dataUrl})` : '';
 		botao.classList.toggle('has-image', !!dataUrl);
@@ -9,12 +10,12 @@ export function ligarFoto({ botao, remover, entrada, avatar, aoMudar = () => {} 
 		remover.hidden = !dataUrl;
 	};
 	const mudar = dataUrl => {
-		if (dataUrl) localStorage.setItem(CHAVE_FOTO, dataUrl);
-		else localStorage.removeItem(CHAVE_FOTO);
+		if (chave && dataUrl) localStorage.setItem(chave, dataUrl);
+		else if (chave) localStorage.removeItem(chave);
 		mostrar(dataUrl);
 		aoMudar(dataUrl);
 	};
-	mostrar(localStorage.getItem(CHAVE_FOTO));
+	mostrar(chave && localStorage.getItem(chave));
 
 	botao.addEventListener('click', () => entrada.click());
 	remover.addEventListener('click', () => {
@@ -31,7 +32,7 @@ export function ligarFoto({ botao, remover, entrada, avatar, aoMudar = () => {} 
 		const imagem = await editarAvatar();
 		if (imagem) mudar(imagem);
 	});
-	return mudar;
+	return mostrar;
 }
 
 const MODELO_CORTE = `

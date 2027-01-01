@@ -8,6 +8,7 @@ const aceite = $('terms-checkbox');
 const erroTermos = $('terms-error');
 
 // Ao voltar do chat, mantém o que a pessoa já tinha preenchido nesta aba.
+$('hide-ip').checked = localStorage.getItem('anonimus_privado') !== 'nao'; // padrão escolhido nas configurações
 const anterior = JSON.parse(sessionStorage.getItem('anonimus_my_data') || 'null');
 if (anterior) {
 	$('input-nickname').value = anterior.name;

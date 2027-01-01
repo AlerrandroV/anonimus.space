@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="theme-color" content="#14090d">
+	<title>Página não encontrada | Anonimus.space</title>
+	<script>
+		// O GitHub Pages manda para cá todo endereço desconhecido: é assim que /@nome abre o perfil.
+		const nome = location.pathname.match(/^\/@([a-z0-9_]{3,20})\/?$/i);
+		if (nome) location.replace('/perfil.html?u=' + nome[1].toLowerCase());
+	</script>
+	<script src="/tema.js"></script>
+	<link rel="stylesheet" href="/base.css">
+	<link rel="stylesheet" href="/config.css">
+</head>
+<body>
+	<main>
+		<h1>Página não encontrada</h1>
+		<a href="/" class="botao">Ir para o início</a>
+	</main>
+</body>
+</html>

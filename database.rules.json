@@ -8,6 +8,52 @@
       "$uid": { ".read": "auth != null && $uid === auth.uid" }
     },
 
+    // ---------- Contas ----------
+    // O chat mostra o uid ao parceiro, então nada aqui deixa ir do uid ao @:
+    // só o dono lê "contas" e "arrobas", e o perfil público não traz o uid.
+    // "arrobas" é o registro de quem é dono de cada nome. Criar a conta exige Google.
+    "arrobas": {
+      "$nome": {
+        ".read": "auth != null && data.val() === auth.uid",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((!data.exists() && newData.val() === auth.uid && newData.parent().parent().child('contas').child(auth.uid).child('arroba').val() === $nome && !root.child('banidos').child(auth.uid).exists() && (auth.token.firebase.sign_in_provider === 'google.com' || root.child('contas').child(auth.uid).exists())) || (data.val() === auth.uid && !newData.exists() && newData.parent().parent().child('contas').child(auth.uid).child('arroba').val() !== $nome && !newData.parent().parent().child('perfis').child($nome).exists()))",
+        ".validate": "$nome.matches(/^[a-z0-9_]{3,20}$/) && !$nome.matches(/^(admin|administrador|administracao|anonimus|anonimus_space|suporte|moderador|moderacao|oficial)$/)"
+      }
+    },
+    "contas": {
+      "$uid": {
+        ".read": "auth != null && $uid === auth.uid",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && $uid === auth.uid && (!data.child('arroba').exists() || newData.child('arroba').val() === data.child('arroba').val() || !newData.parent().parent().child('arrobas').child(data.child('arroba').val()).exists())",
+        "arroba": { ".validate": "newData.isString() && newData.parent().parent().parent().child('arrobas').child(newData.val()).val() === $uid" },
+        "$outro": { ".validate": false }
+      }
+    },
+    // Público para quem está no app, mas só para quem sabe o nome: não dá para listar.
+    // Um perfil removido por administrador vira { bloqueado: true }, e o dono não mexe mais nele.
+    "perfis": {
+      "$nome": {
+        ".read": "auth != null",
+        ".write": "(auth != null && root.child('admins').child(auth.uid).val() === true && (!newData.exists() || newData.child('bloqueado').val() === true)) || (auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && !data.child('bloqueado').exists() && !newData.child('bloqueado').exists() && ((newData.exists() && newData.parent().parent().child('arrobas').child($nome).val() === auth.uid) || (!newData.exists() && root.child('arrobas').child($nome).val() === auth.uid)))",
+        ".validate": "newData.hasChildren(['nome', 'ts']) || (newData.child('bloqueado').val() === true && !newData.hasChildren(['nome']) && !newData.hasChildren(['bio']) && !newData.hasChildren(['foto']))",
+        "nome": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+        "bio": { ".validate": "newData.isString() && newData.val().length <= 160" },
+        "foto": { ".validate": "newData.isString() && newData.val().length <= 120000 && newData.val().beginsWith('data:image/jpeg;base64,')" },
+        "login": { ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{32}$/)" },
+        "ts": { ".validate": "newData.val() === now" },
+        "bloqueado": { ".validate": "newData.val() === true" },
+        "$outro": { ".validate": false }
+      }
+    },
+    "denuncias_perfis": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$nome": {
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true && !newData.exists()",
+        "$quem": {
+          ".write": "auth != null && $quem === auth.uid && !data.exists() && newData.exists() && root.child('perfis').child($nome).child('nome').exists()",
+          ".validate": "newData.val() === now"
+        }
+      }
+    },
+
     "usuarios_online": {
       ".read": "auth != null",
       "$uid": {

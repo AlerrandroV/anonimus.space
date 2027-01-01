@@ -17,6 +17,9 @@ body {
 .capa-topo { display: flex; align-items: center; justify-content: space-between; }
 .capa .botao-icone:hover { background: var(--voce-forte); }
 .capa :focus-visible { outline-color: var(--sobre-cor); }
+
+.capa-botoes { display: flex; gap: 4px; }
+.capa-botoes a { color: inherit; }
 .marca { font-weight: 800; letter-spacing: -.01em; }
 
 .capa-texto { position: relative; z-index: 1; margin-top: 20px; }
@@ -54,74 +57,6 @@ main { flex: 1; display: flex; }
 
 #btn-avatar { margin-top: -8px; }
 .perfil-quem { display: flex; align-items: center; gap: 16px; }
-
-.campo { flex: 1; min-width: 0; }
-.campo label, .escolha legend { display: block; margin-bottom: 8px; padding: 0; font-weight: 700; }
-.campo input {
-	width: 100%;
-	height: 52px;
-	padding: 0 16px;
-	border: 2px solid var(--borda);
-	border-radius: var(--raio);
-	background: var(--bloco);
-}
-.campo input:focus { outline: 0; border-color: var(--voce-texto); box-shadow: 0 0 0 1px var(--voce-texto); }
-
-.escolha { min-width: 0; margin: 0; padding: 0; border: 0; }
-.opcoes {
-	display: grid;
-	grid-template-columns: 1fr 1fr 1.25fr;
-	gap: 4px;
-	padding: 4px;
-	border-radius: 20px;
-	background: var(--bloco-2);
-}
-.opcoes label { position: relative; }
-.opcoes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.opcoes span {
-	display: grid;
-	place-items: center;
-	min-height: 48px;
-	padding: 4px;
-	border-radius: var(--raio);
-	font-size: .9375rem;
-	text-align: center;
-	line-height: 1.2;
-	transition: background-color var(--rapido), color var(--rapido);
-}
-.opcoes input:hover:not(:checked) + span { background: var(--linha); }
-.opcoes input:checked + span { background: var(--voce); color: var(--sobre-cor); font-weight: 700; }
-.escolha-outro input:checked + span { background: var(--outro); }
-.opcoes input:focus-visible + span { outline: 3px solid var(--texto); outline-offset: 2px; }
-
-/* ---------- IP oculto ---------- */
-.privado { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.privado strong { display: block; font-weight: 700; }
-.privado small { display: block; color: var(--texto-suave); font-size: .875rem; line-height: 1.4; }
-.privado input {
-	appearance: none;
-	width: 56px;
-	height: 32px;
-	margin: 0;
-	padding: 4px;
-	flex-shrink: 0;
-	border: 2px solid var(--borda);
-	border-radius: 16px;
-	background: var(--bloco);
-	cursor: pointer;
-	transition: background-color var(--rapido);
-}
-.privado input::after {
-	content: '';
-	display: block;
-	width: 20px;
-	height: 20px;
-	border-radius: 50%;
-	background: var(--borda);
-	transition: transform var(--rapido);
-}
-.privado input:checked { border-color: var(--voce); background: var(--voce); }
-.privado input:checked::after { background: var(--sobre-cor); transform: translateX(24px); }
 
 /* ---------- Termos e início ---------- */
 .termos { border-radius: var(--raio); background: var(--bloco); }
@@ -174,9 +109,6 @@ main { flex: 1; display: flex; }
 	transform: rotate(45deg);
 }
 .aceite input[aria-invalid="true"] { border-color: var(--voce-texto); }
-.erro { color: var(--voce-texto); font-size: .9375rem; font-weight: 700; }
-.erro:not(:empty) { padding-bottom: 12px; }
-.nota { margin-top: 10px; color: var(--texto-suave); font-size: .875rem; text-align: center; }
 
 /* ---------- Telas largas: capa ao lado do formulário ---------- */
 @media (min-width: 900px) {

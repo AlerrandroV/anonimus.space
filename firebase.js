@@ -22,7 +22,7 @@ export const db = getDatabase(app);
 
 // A conta anônima fica guardada no navegador: sem isso, abrir outra aba bastaria
 // para escapar de um bloqueio ou de uma suspensão.
-const auth = initializeAuth(app, { persistence: [browserLocalPersistence, inMemoryPersistence] });
+export const auth = initializeAuth(app, { persistence: [browserLocalPersistence, inMemoryPersistence] });
 
 // Login anônimo: não pede nada ao usuário, só dá a ele um uid que as regras conseguem verificar.
 export async function entrar() {

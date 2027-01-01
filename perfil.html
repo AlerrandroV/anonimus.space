@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="theme-color" content="#14090d">
+	<meta name="robots" content="noindex">
+	<title>Perfil | Anonimus.space</title>
+	<script src="tema.js"></script>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
+	<link rel="stylesheet" href="base.css">
+	<link rel="stylesheet" href="config.css">
+</head>
+<body>
+	<header class="topo">
+		<a href="index.html" class="botao-icone" aria-label="Ir para o início"><svg class="icone" aria-hidden="true"><use href="icones.svg#arrow-left"/></svg></a>
+		<span class="marca">Anonimus.space</span>
+	</header>
+	<main>
+		<p id="estado" role="status">Carregando perfil…</p>
+		<article id="cartao" class="bloco cartao" hidden>
+			<div class="cartao-foto"><svg class="icone" aria-hidden="true"><use href="icones.svg#user"/></svg><img id="foto" alt="" hidden></div>
+			<h1 id="nome"></h1>
+			<p id="arroba"></p>
+			<p id="bio"></p>
+			<button type="button" id="compartilhar" class="botao">Compartilhar perfil</button>
+			<button type="button" id="denunciar" class="botao cancelar">Denunciar perfil</button>
+		</article>
+		<a href="index.html" class="botao botao-suave">Conversar com alguém novo</a>
+	</main>
+	<script type="module" src="perfil.js"></script>
+</body>
+</html>

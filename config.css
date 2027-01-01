@@ -1,0 +1,47 @@
+/* config.css - Perfil e configurações, perfil público e página não encontrada */
+.topo, main { width: 100%; max-width: 560px; margin: 0 auto; padding: 0 16px; }
+.topo { display: flex; align-items: center; gap: 8px; min-height: 72px; padding-top: env(safe-area-inset-top); }
+.topo a { color: inherit; }
+.topo h1 { font-size: 1.375rem; font-weight: 800; letter-spacing: -.01em; }
+.marca { font-weight: 800; }
+main { display: grid; gap: 16px; padding-bottom: 40px; }
+main > h1 { margin-top: 64px; font-size: 1.75rem; font-weight: 800; }
+a.botao { text-decoration: none; }
+
+.bloco { display: grid; gap: 12px; padding: 20px; border-radius: 24px; background: var(--bloco); }
+.bloco h2 { font-size: 1.25rem; font-weight: 800; letter-spacing: -.01em; }
+.bloco > p:not(.erro) { color: var(--texto-suave); overflow-wrap: anywhere; }
+.bloco .escolha { margin-top: 4px; }
+.campos { display: grid; gap: 16px; }
+.campo :is(input, textarea) { background: var(--fundo); }
+.campo textarea { height: auto; padding: 12px 16px; resize: vertical; }
+.campo [aria-invalid="true"] { border-color: var(--voce-texto); }
+.com-botao { position: relative; }
+.com-botao input { padding-right: 100px; }
+.ver-senha { position: absolute; right: 4px; top: 4px; height: 44px; min-width: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: none; font-weight: 700; }
+.ver-senha:hover { background: var(--bloco-2); }
+.campos > .ajuda { margin-top: -10px; }
+.ajuda { margin-top: 6px; color: var(--texto-suave); font-size: .875rem; }
+.erro:empty { display: none; }
+.erro:not(:empty) { padding: 0; }
+.bloco summary { display: flex; align-items: center; min-height: 44px; width: fit-content; font-weight: 700; text-decoration: underline; }
+.bloco details .campos { margin-top: 8px; }
+.botao-google { background: #fff; color: #1f1f1f; box-shadow: inset 0 0 0 2px var(--borda); }
+.botao-google:hover { background: #f3eff0; }
+.botao-perigo { background: var(--voce); }
+.botao-perigo:hover { background: var(--voce-forte); }
+.perfil-foto { display: flex; align-items: center; gap: 20px; }
+
+.cartao { justify-items: center; padding: 32px 20px; text-align: center; }
+.cartao h1 { font-size: 1.75rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; overflow-wrap: anywhere; }
+.cartao #arroba { margin-top: -8px; }
+.cartao #bio { color: var(--texto); white-space: pre-wrap; }
+.cartao #bio:empty { display: none; }
+.cartao .botao { width: 100%; }
+.cartao-foto { position: relative; display: grid; place-items: center; width: 144px; height: 144px; overflow: hidden; border-radius: 50%; border-bottom-left-radius: 12%; background: var(--bloco-2); }
+.cartao-foto .icone { width: 56px; height: 56px; }
+.cartao-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cancelar { background: none; color: var(--texto); }
+.cancelar:hover { background: var(--bloco-2); }
+
+.aviso { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); padding: 12px 20px; border-radius: 14px; background: var(--texto); color: var(--fundo); font-weight: 700; transform: translateX(-50%); }
