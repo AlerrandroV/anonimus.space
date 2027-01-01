@@ -52,42 +52,8 @@ main { flex: 1; display: flex; }
 	padding: 24px 20px 0;
 }
 
+#btn-avatar { margin-top: -8px; }
 .perfil-quem { display: flex; align-items: center; gap: 16px; }
-
-.foto { position: relative; flex-shrink: 0; }
-.foto-botao {
-	display: grid;
-	place-items: center;
-	width: 80px;
-	height: 80px;
-	border: 0;
-	border-radius: 50%;
-	border-bottom-left-radius: 12%;
-	background: var(--bloco-2) center / cover;
-	color: var(--voce-texto);
-	transition: background-color var(--rapido);
-}
-.foto-botao:hover { background-color: var(--linha); }
-.foto-botao.has-image .icone { display: none; }
-.foto-remover {
-	position: absolute;
-	top: -14px;
-	right: -14px;
-	display: grid;
-	place-items: center;
-	width: 44px;
-	height: 44px;
-	padding: 0;
-	border: 0;
-	background: none;
-}
-.foto-remover .icone {
-	padding: 4px;
-	border-radius: 50%;
-	background: var(--texto);
-	color: var(--fundo);
-	stroke-width: 3;
-}
 
 .campo { flex: 1; min-width: 0; }
 .campo label, .escolha legend { display: block; margin-bottom: 8px; padding: 0; font-weight: 700; }
@@ -211,10 +177,6 @@ main { flex: 1; display: flex; }
 .erro { color: var(--voce-texto); font-size: .9375rem; font-weight: 700; }
 .erro:not(:empty) { padding-bottom: 12px; }
 .nota { margin-top: 10px; color: var(--texto-suave); font-size: .875rem; text-align: center; }
-
-/* ---------- Corte da foto ---------- */
-.corte { height: min(376px, calc(100vw - 80px), 50dvh); margin-top: 16px; border-radius: var(--raio); overflow: hidden; background: #14090d; }
-.corte img { display: block; max-width: 100%; }
 
 /* ---------- Telas largas: capa ao lado do formulário ---------- */
 @media (min-width: 900px) {

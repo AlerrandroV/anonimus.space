@@ -13,6 +13,7 @@
 	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
 	<link rel="stylesheet" href="base.css">
 	<link rel="stylesheet" href="style.css">
+	<link rel="stylesheet" href="foto.css">
 	<script defer src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
 </head>
 <body>
@@ -51,6 +52,7 @@
 					<input type="text" id="input-nickname" value="Anonimus" maxlength="40" autocomplete="nickname">
 				</div>
 			</div>
+			<button type="button" id="btn-avatar" class="botao botao-suave">Criar meu avatar</button>
 
 			<fieldset class="escolha">
 				<legend>Meu gênero</legend>
@@ -95,15 +97,6 @@
 			</div>
 		</form>
 	</main>
-
-	<dialog id="cropper-dialog" class="dialogo" aria-labelledby="crop-titulo">
-		<h2 id="crop-titulo">Ajuste sua foto</h2>
-		<div class="corte"><img id="image-to-crop" alt="Foto a ser cortada"></div>
-		<div class="dialogo-acoes">
-			<button type="button" class="botao botao-suave" id="btn-cancel-crop">Cancelar</button>
-			<button type="button" class="botao" id="btn-confirm-crop">Salvar foto</button>
-		</div>
-	</dialog>
 
 	<script type="module">
 		import { mostrarAgenda, ligarConvite } from "./agenda.js";
