@@ -29,13 +29,16 @@ form.addEventListener('submit', e => {
 	}
 
 	const dados = new FormData(form);
-	sessionStorage.setItem('anonimus_my_data', JSON.stringify({
+	const perfil = {
 		name: $('input-nickname').value.trim() || 'Anônimo',
 		avatar: localStorage.getItem(CHAVE_FOTO) || '',
 		gender: dados.get('genero'),
 		interest: dados.get('interesse'),
 		privado: $('hide-ip').checked
-	}));
+	};
+	sessionStorage.setItem('anonimus_my_data', JSON.stringify(perfil));
+	// Lembrado para conversar com contatos sem passar por aqui de novo.
+	localStorage.setItem('anonimus_ultimo', JSON.stringify({ ...perfil, avatar: '' }));
 	window.location.href = 'chat.html';
 });
 

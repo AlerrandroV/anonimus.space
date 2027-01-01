@@ -1,10 +1,12 @@
 // chat.js - Interface do chat. O pareamento e a conexão ficam em conexao.js.
-import { procurar, encerrar, enviar, conectado, bloquear } from "./conexao.js";
+import { procurar, encerrar, enviar, conectado, bloquear, chamar, parceiro, comFirebase } from "./conexao.js";
+import { pedirContato, aceitarContato, recusarContato, ehContato, pegarChamada, temConta } from "./contatos.js";
 import { mostrarAgenda, ligarConvite, perguntaDaNoite } from "./agenda.js";
 
 const myDataStr = sessionStorage.getItem('anonimus_my_data');
 if (!myDataStr) window.location.href = 'index.html';
 const myData = JSON.parse(myDataStr);
+const chamada = pegarChamada(); // conversa com um contato, em vez de alguém da fila
 
 const eventosDaConexao = {
 	aoProcurar: () => setSearchingUI(),
@@ -22,6 +24,12 @@ const eventosDaConexao = {
 		}
 		if (erro.codigo === 'outra-aba') {
 			setEndedUI('Chat já aberto', 'O chat está aberto em outra aba deste navegador. Feche a outra aba e tente de novo.');
+			return;
+		}
+		if (erro.codigo === 'contato-nao-atendeu' || erro.codigo === 'contato-indisponivel') {
+			setEndedUI('Não deu agora', erro.codigo === 'contato-nao-atendeu'
+				? `${chamada.nome} não atendeu.`
+				: `Não foi possível chamar ${chamada.nome}. Vocês podem não ser mais contatos.`);
 			return;
 		}
 		setEndedUI('Sem conexão', 'Não foi possível conectar. Verifique sua internet e tente de novo.');
@@ -71,6 +79,18 @@ function handleIncomingData(raw) {
 	if (!payload || typeof payload !== 'object') return;
 
 	switch (payload.type) {
+		case 'contato-pedido':
+			chegouPedido();
+			break;
+
+		case 'contato-aceito':
+			// Confere no banco: a mensagem sozinha não prova nada.
+			if (contato.estado === 'pedi') {
+				const este = contato;
+				comFirebase(() => ehContato(este.uid)).then(sim => { if (sim && contato === este && este.estado !== 'sim') viramosContatos(); }).catch(() => {});
+			}
+			break;
+
 		case 'text':
 			if (typeof payload.text === 'string') printMessage(payload.text, 'received');
 			break;
@@ -1045,7 +1065,12 @@ function setGenderIcon(gender) {
 }
 
 function setSearchingUI() {
-	setEstado('procurando', 'Anonimus.space', 'Procurando alguém');
+	const titulo = chamada ? `Chamando ${chamada.nome}` : 'Procurando alguém';
+	setEstado('procurando', 'Anonimus.space', titulo);
+	document.getElementById('buscaTitulo').textContent = titulo;
+	document.getElementById('buscaTexto').textContent = chamada
+		? 'O convite aparece assim que a pessoa abrir o Anonimus. Deixe esta tela aberta.'
+		: 'Assim que alguém compatível aparecer, a conversa abre sozinha.';
 	setGenderIcon(null);
 	avatarEl.hidden = true;
 }
@@ -1055,7 +1080,7 @@ function setEndedUI(titulo, motivo) {
 	const tinhaConversa = chatScreen.dataset.estado === 'conectado';
 	setEstado('encerrado', tinhaConversa ? nameEl.textContent : titulo, tinhaConversa ? titulo : '');
 	document.getElementById('endReason').textContent = motivo;
-	document.getElementById('btnNext').textContent = tinhaConversa ? 'Encontrar outra pessoa' : 'Tentar de novo';
+	document.getElementById('btnNext').textContent = chamada ? 'Voltar aos contatos' : tinhaConversa ? 'Encontrar outra pessoa' : 'Tentar de novo';
 	btnReportEnd.hidden = !tinhaConversa; // dá para denunciar quem já saiu
 	if (leaveDialog.open) leaveDialog.close();
 	messagesArea.scrollTop = messagesArea.scrollHeight;
@@ -1077,6 +1102,7 @@ function setPartnerUI(partnerInfo) {
 	inicio.append(titulo, 'Mande a primeira mensagem.', cartaoPergunta());
 	messagesArea.replaceChildren(inicio);
 	registro = [];
+	prepararContato(nome);
 
 	if (matchMedia('(pointer: fine)').matches) chatInput.focus(); // no celular, abriria o teclado
 }
@@ -1196,17 +1222,126 @@ function printMessage(text, type) {
 	addBubble(bubble);
 }
 
+// ---------- Manter contato ----------
+// Os dois precisam querer. O pedido fica no banco, e a mensagem no chat só avisa.
+const btnContato = document.getElementById('btnContato');
+let contato = {}; // { uid, nome, estado: 'nada' | 'pedi' | 'pediram' | 'sim' }
+
+function estadoContato(estado) {
+	contato.estado = estado;
+	const [icone, rotulo] = {
+		pedi: ['user-check', 'Pedido de contato enviado'],
+		sim: ['user-check', 'Vocês são contatos']
+	}[estado] || ['user-plus', 'Manter contato'];
+	setIcon(btnContato, icone);
+	btnContato.setAttribute('aria-label', rotulo);
+	btnContato.disabled = estado === 'pedi' || estado === 'sim';
+	btnContato.classList.toggle('feito', btnContato.disabled);
+}
+
+function notaNoChat(texto) {
+	const nota = document.createElement('p');
+	nota.className = 'nota-chat';
+	nota.textContent = texto;
+	addBubble(nota);
+}
+
+function prepararContato(nome) {
+	const este = contato = { uid: parceiro(), nome };
+	estadoContato('nada');
+	if (chamada) return estadoContato('sim');
+	comFirebase(() => ehContato(este.uid)).then(sim => { if (sim && contato === este) estadoContato('sim'); }).catch(() => {});
+}
+
+async function viramosContatos() {
+	document.querySelector('.pedido-contato')?.remove();
+	estadoContato('sim');
+	notaNoChat(`Você e ${contato.nome} agora são contatos. Para conversar de novo, abra Contatos na tela inicial.${
+		await temConta() ? '' : ' Entre com o Google nas configurações para não perder seus contatos.'}`);
+}
+
+async function aceitar() {
+	const este = contato;
+	await comFirebase(() => aceitarContato(este.uid, myData));
+	if (contato !== este) return;
+	enviar(JSON.stringify({ type: 'contato-aceito' }));
+	viramosContatos();
+}
+
+btnContato.addEventListener('click', async () => {
+	const este = contato;
+	const antes = este.estado;
+	btnContato.disabled = true;
+	try {
+		if (antes === 'pediram') return await aceitar();
+		await comFirebase(() => pedirContato(este.uid, myData));
+		if (contato !== este) return;
+		estadoContato('pedi');
+		enviar(JSON.stringify({ type: 'contato-pedido' }));
+		notaNoChat(`Pedido enviado. Se ${este.nome} aceitar, vocês poderão se chamar quando quiserem.`);
+	} catch (erro) {
+		console.error('Falha no contato:', erro);
+		if (contato !== este) return;
+		estadoContato(antes);
+		avisar('Não deu para enviar o pedido. Tente de novo.');
+	}
+});
+
+function chegouPedido() {
+	if (contato.estado === 'sim' || contato.estado === 'pediram') return;
+	if (contato.estado === 'pedi') { // os dois pediram: já está combinado
+		aceitar().catch(erro => console.error('Falha no contato:', erro));
+		return;
+	}
+	estadoContato('pediram');
+	const este = contato;
+	const cartao = document.createElement('div');
+	cartao.className = 'pedido-contato';
+	const texto = document.createElement('p');
+	const nome = document.createElement('strong');
+	nome.textContent = este.nome;
+	texto.append(nome, ' quer manter contato com você.');
+	const acoes = document.createElement('div');
+	const botao = (rotulo, classe, acao) => {
+		const b = document.createElement('button');
+		b.type = 'button';
+		b.className = classe;
+		b.textContent = rotulo;
+		b.addEventListener('click', async () => {
+			acoes.querySelectorAll('button').forEach(x => { x.disabled = true; });
+			try {
+				await acao();
+			} catch (erro) {
+				console.error('Falha no contato:', erro);
+				acoes.querySelectorAll('button').forEach(x => { x.disabled = false; });
+				avisar('Não deu certo. Tente de novo.');
+			}
+		});
+		acoes.append(b);
+	};
+	botao('Agora não', 'botao botao-suave', async () => {
+		await comFirebase(() => recusarContato(este.uid)); // quem pediu não é avisado
+		cartao.remove();
+		if (contato === este) estadoContato('nada');
+	});
+	botao('Aceitar', 'botao', aceitar);
+	cartao.append(texto, acoes);
+	addBubble(cartao);
+}
+
 function skipPartner() {
+	if (chamada) return location.replace('contatos.html');
 	messagesArea.replaceChildren();
 	procurar(myData, eventosDaConexao);
 }
 
 // Pular apaga a conversa, então pede um segundo toque.
+const ROTULO_PULAR = chamada ? 'Sair' : 'Pular';
 let skipTimer = null;
 function resetSkipConfirm() {
 	clearTimeout(skipTimer);
 	btnSkip.classList.remove('confirmar');
-	document.getElementById('skipLabel').textContent = 'Pular';
+	document.getElementById('skipLabel').textContent = ROTULO_PULAR;
 }
 
 btnSkip.addEventListener('click', () => {
@@ -1298,4 +1433,6 @@ async function concluir(motivo, copia) {
 window.addEventListener('pagehide', encerrar); // avisa o parceiro na hora
 window.addEventListener('pageshow', e => { if (e.persisted) skipPartner(); });
 
-skipPartner();
+if (chamada) chamar(myData, eventosDaConexao, chamada.uid, chamada.sala);
+else if (location.hash === '#contato') location.replace('contatos.html'); // recarregou no meio da chamada
+else skipPartner();

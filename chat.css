@@ -11,8 +11,8 @@
 .busca, .fim { display: none; }
 [data-estado="procurando"] .busca { display: grid; }
 [data-estado="encerrado"] .fim { display: grid; }
-[data-estado="procurando"] :is(.mensagens, .rodape, .pular, .denunciar, .avatar),
-[data-estado="encerrado"] :is(.rodape, .pular, .denunciar) { display: none; }
+[data-estado="procurando"] :is(.mensagens, .rodape, .pular, .denunciar, .contato, .avatar),
+[data-estado="encerrado"] :is(.rodape, .pular, .denunciar, .contato) { display: none; }
 [data-estado="procurando"] .parceiro { opacity: 0; } /* o texto grande já diz; aqui fica só para leitor de tela */
 
 /* ---------- Topo ---------- */
@@ -106,6 +106,16 @@
 .message-bubble.sent { align-self: flex-end; background: var(--voce); color: var(--sobre-cor); border-bottom-right-radius: 6px; }
 .message-bubble.sent + .received, .message-bubble.received + .sent { margin-top: 8px; }
 .message-bubble code { padding: 2px 6px; border-radius: 6px; background: rgb(0 0 0 / .16); font-family: ui-monospace, monospace; font-size: .9em; }
+
+/* ---------- Contatos ---------- */
+.topo { gap: 4px; }
+.topo .parceiro { margin-right: 4px; }
+.contato.feito { color: var(--outro-texto); }
+.nota-chat { align-self: center; max-width: 340px; margin: 8px 0; color: var(--texto-suave); font-size: .9375rem; text-align: center; }
+.pedido-contato { align-self: center; display: grid; gap: 12px; width: min(340px, 100%); margin: 8px 0; padding: 20px; border-radius: 24px; background: var(--bloco); text-align: center; overflow-wrap: anywhere; }
+.pedido-contato strong { font-weight: 800; }
+.pedido-contato div { display: flex; gap: 8px; }
+.pedido-contato .botao { flex: 1; min-height: 44px; padding: 0 12px; }
 
 /* ---------- Conversa encerrada ---------- */
 .fim {

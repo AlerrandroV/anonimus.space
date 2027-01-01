@@ -1,6 +1,6 @@
 // firebase.js - Configuração única do Firebase, usada pela tela inicial e pelo chat.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-app.js";
-import { initializeAuth, browserLocalPersistence, inMemoryPersistence, signInAnonymously } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-auth.js";
+import { initializeAuth, browserLocalPersistence, inMemoryPersistence, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-auth.js";
 import { getDatabase } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
 
 // Estes valores são públicos por natureza. Quem protege os dados são as regras
@@ -30,3 +30,5 @@ export async function entrar() {
 	if (!auth.currentUser) await signInAnonymously(auth);
 	return auth.currentUser.uid;
 }
+
+export const aoMudarUsuario = avisar => onAuthStateChanged(auth, usuario => avisar(usuario && usuario.uid));

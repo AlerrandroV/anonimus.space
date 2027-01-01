@@ -120,6 +120,10 @@ export async function apagarConta() {
 	if (perfil && !perfil.bloqueado) {
 		await update(ref(db), { [`perfis/${perfil.arroba}`]: null, [`arrobas/${perfil.arroba}`]: null, [`contas/${usuario.uid}`]: null });
 	}
+	const contatos = Object.keys(await ler(`contatos/${usuario.uid}`) || {});
+	const limpeza = Object.fromEntries(contatos.flatMap(c => [[`contatos/${usuario.uid}/${c}`, null], [`contatos/${c}/${usuario.uid}`, null]]));
+	for (const de of Object.keys(await ler(`pedidos/${usuario.uid}`) || {})) limpeza[`pedidos/${usuario.uid}/${de}`] = null;
+	if (Object.keys(limpeza).length) await update(ref(db), limpeza);
 	await deleteUser(usuario);
 }
 

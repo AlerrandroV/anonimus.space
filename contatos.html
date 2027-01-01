@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="theme-color" content="#14090d">
+	<title>Contatos | Anonimus.space</title>
+	<script src="tema.js"></script>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
+	<link rel="stylesheet" href="base.css">
+	<link rel="stylesheet" href="config.css">
+	<link rel="stylesheet" href="contatos.css">
+</head>
+<body>
+	<header class="topo">
+		<a href="index.html" class="botao-icone" aria-label="Voltar"><svg class="icone" aria-hidden="true"><use href="icones.svg#arrow-left"/></svg></a>
+		<h1>Contatos</h1>
+	</header>
+
+	<main>
+		<p id="estado" role="status">Carregando contatos…</p>
+
+		<section id="sem-conta" class="bloco" hidden>
+			<h2>Não perca seus contatos</h2>
+			<p>Eles estão guardados só neste navegador. Entre com o Google para mantê-los em qualquer aparelho.</p>
+			<a href="config.html" class="botao botao-suave">Entrar na conta</a>
+		</section>
+
+		<section id="pedidos" class="bloco" hidden>
+			<h2>Pedidos</h2>
+			<ul id="lista-pedidos" class="pessoas"></ul>
+		</section>
+
+		<section id="contatos" class="bloco" hidden>
+			<h2>Seus contatos</h2>
+			<ul id="lista-contatos" class="pessoas"></ul>
+		</section>
+
+		<section id="vazio" class="bloco" hidden>
+			<h2>Ninguém por aqui ainda</h2>
+			<p>Gostou de uma conversa? Toque em <svg class="icone no-texto" role="img" aria-label="Manter contato"><use href="icones.svg#user-plus"/></svg> no topo do chat. Se a outra pessoa aceitar, ela aparece aqui.</p>
+			<a href="index.html" class="botao">Encontrar alguém</a>
+		</section>
+		<p id="erro" class="erro" role="alert"></p>
+	</main>
+
+	<dialog id="confirmar" class="dialogo" aria-labelledby="confirmar-titulo">
+		<h2 id="confirmar-titulo"></h2>
+		<p>Vocês deixam de ser contatos dos dois lados. Para voltar, só se encontrando de novo no chat.</p>
+		<form method="dialog" class="dialogo-acoes">
+			<button class="botao botao-suave" value="">Cancelar</button>
+			<button class="botao botao-perigo" value="sim">Remover</button>
+		</form>
+	</dialog>
+
+	<script type="module" src="lista-contatos.js"></script>
+</body>
+</html>

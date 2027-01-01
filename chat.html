@@ -31,6 +31,9 @@
 					<p id="chatStatus" role="status">Procurando alguém</p>
 				</div>
 			</div>
+			<button type="button" id="btnContato" class="botao-icone contato" aria-label="Manter contato">
+				<svg class="icone" aria-hidden="true"><use href="icones.svg#user-plus"/></svg>
+			</button>
 			<button type="button" id="btnReport" class="botao-icone denunciar" aria-label="Denunciar ou bloquear">
 				<svg class="icone" aria-hidden="true"><use href="icones.svg#flag"/></svg>
 			</button>
@@ -42,8 +45,8 @@
 
 		<section class="busca">
 			<div class="encontro" aria-hidden="true"><i></i><i></i></div>
-			<h2 aria-hidden="true">Procurando alguém</h2>
-			<p>Assim que alguém compatível aparecer, a conversa abre sozinha.</p>
+			<h2 id="buscaTitulo" aria-hidden="true">Procurando alguém</h2>
+			<p id="buscaTexto">Assim que alguém compatível aparecer, a conversa abre sozinha.</p>
 			<div class="busca-convite">
 				<p><strong id="agendaContagem"></strong><span id="agendaHorario"></span></p>
 				<button type="button" id="btnConvidar" class="botao botao-suave">Convidar alguém</button>

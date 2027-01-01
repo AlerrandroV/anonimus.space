@@ -5,6 +5,7 @@ import {
 	limparArroba, mensagemDeErro, FORMATO_ARROBA
 } from './conta.js';
 import { entrar } from './firebase.js';
+import { ficarOnline } from './presenca.js';
 
 const $ = id => document.getElementById(id);
 let perfil = null; // como está salvo no banco
@@ -198,3 +199,4 @@ mostrarConta().catch(erro => {
 	console.error(erro);
 	$('carregando').textContent = 'Não deu para carregar sua conta. Verifique sua internet e recarregue a página.';
 });
+ficarOnline();

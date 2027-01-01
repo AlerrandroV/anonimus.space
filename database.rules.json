@@ -88,12 +88,56 @@
       }
     },
 
-    // Quem já conversou com quem. Só nasce junto com um match; é o que dá direito a denunciar.
+    // Quem já conversou com quem. Nasce junto com um match, ou entre contatos; é o que dá direito a denunciar.
     "encontros": {
       "$eu": {
         ".read": "auth != null && $eu === auth.uid",
         "$outro": {
-          ".write": "auth != null && (($eu === auth.uid && !newData.exists()) || (newData.val() === now && (($eu === auth.uid && !root.child('fila').child($outro).child('match').exists() && newData.parent().parent().parent().child('fila').child($outro).child('match').child('uid').val() === auth.uid) || ($outro === auth.uid && !root.child('fila').child($eu).child('match').exists() && newData.parent().parent().parent().child('fila').child($eu).child('match').child('uid').val() === auth.uid))))"
+          ".write": "auth != null && (($eu === auth.uid && !newData.exists()) || (newData.val() === now && ((($eu === auth.uid || $outro === auth.uid) && root.child('contatos').child($eu).child($outro).exists() && root.child('contatos').child($outro).child($eu).exists()) || ($eu === auth.uid && !root.child('fila').child($outro).child('match').exists() && newData.parent().parent().parent().child('fila').child($outro).child('match').child('uid').val() === auth.uid) || ($outro === auth.uid && !root.child('fila').child($eu).child('match').exists() && newData.parent().parent().parent().child('fila').child($eu).child('match').child('uid').val() === auth.uid))))"
+        }
+      }
+    },
+
+    // ---------- Contatos ----------
+    // Um pede, e só se o outro aceitar os dois viram contatos, numa operação só.
+    // O cartão (nome e foto do chat) é sempre escrito por quem aparece nele.
+    "pedidos": {
+      "$para": {
+        ".read": "auth != null && $para === auth.uid",
+        "$de": {
+          ".write": "auth != null && ((!newData.exists() && ($para === auth.uid || $de === auth.uid)) || (newData.exists() && $de === auth.uid && $para !== auth.uid && root.child('encontros').child(auth.uid).child($para).val() > now - 86400000 && !root.child('bloqueios').child($para).child(auth.uid).exists() && !root.child('bloqueios').child(auth.uid).child($para).exists()))",
+          ".validate": "newData.hasChildren(['nome', 'ts'])",
+          "nome": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+          "foto": { ".validate": "newData.isString() && newData.val().length <= 60000 && newData.val().beginsWith('data:image/jpeg;base64,')" },
+          "ts": { ".validate": "newData.val() === now" },
+          "$resto": { ".validate": false }
+        }
+      }
+    },
+    "contatos": {
+      "$dono": {
+        ".read": "auth != null && $dono === auth.uid",
+        "$outro": {
+          ".write": "auth != null && ((!newData.exists() && ($dono === auth.uid || $outro === auth.uid)) || (newData.exists() && newData.parent().parent().child($outro).child($dono).exists() && (($dono === auth.uid && root.child('pedidos').child($dono).child($outro).exists()) || ($outro === auth.uid && root.child('pedidos').child($outro).child($dono).exists()))))",
+          ".validate": "newData.hasChildren(['nome', 'ts'])",
+          "nome": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+          "foto": { ".validate": "newData.isString() && newData.val().length <= 60000 && newData.val().beginsWith('data:image/jpeg;base64,')" },
+          "ts": { ".validate": "newData.val() === now" },
+          "$resto": { ".validate": false }
+        }
+      }
+    },
+    // Convite para conversar agora. Some quando quem chamou fecha a página.
+    "chamados": {
+      "$para": {
+        ".read": "auth != null && $para === auth.uid",
+        "$de": {
+          ".read": "auth != null && $de === auth.uid",
+          ".write": "auth != null && ((!newData.exists() && ($para === auth.uid || $de === auth.uid)) || (newData.exists() && $de === auth.uid && root.child('contatos').child($para).child(auth.uid).exists() && root.child('contatos').child(auth.uid).child($para).exists() && !root.child('banidos').child(auth.uid).exists() && !((root.child('contagem').child(auth.uid).exists() && root.child('contagem').child(auth.uid).child('n').val() >= 5 && root.child('contagem').child(auth.uid).child('ts').val() > now - 86400000) || (root.child('contagem').child(auth.uid).child('menor').isNumber() && root.child('contagem').child(auth.uid).child('menor').val() > now - 86400000))))",
+          ".validate": "newData.hasChildren(['sala', 'ts'])",
+          "sala": { ".validate": "newData.isString() && newData.parent().parent().parent().parent().child('salas').child(newData.val()).child('membros').hasChildren([$para, $de])" },
+          "ts": { ".validate": "newData.val() === now" },
+          "$resto": { ".validate": false }
         }
       }
     },
@@ -178,9 +222,10 @@
         ".read": "auth != null && data.child('membros').child(auth.uid).exists()",
         ".write": "auth != null && !newData.exists() && data.child('membros').child(auth.uid).exists()",
         "membros": {
-          ".write": "auth != null && !data.parent().exists() && newData.child(auth.uid).exists() && root.child('fila').child(auth.uid).exists()",
+          ".write": "auth != null && !data.parent().exists() && newData.child(auth.uid).exists() && (root.child('fila').child(auth.uid).exists() || (newData.parent().child('chamado').isString() && newData.parent().parent().parent().child('chamados').child(newData.parent().child('chamado').val()).child(auth.uid).child('sala').val() === $sala))",
           "$membro": { ".validate": "newData.val() === true" }
         },
+        "chamado": { ".write": "auth != null && !data.parent().exists() && newData.parent().child('membros').child(auth.uid).exists()", ".validate": "newData.isString()" },
         "sinais": {
           "$de": {
             "$msg": {
