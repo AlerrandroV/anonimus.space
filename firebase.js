@@ -5,7 +5,7 @@ import { getDatabase } from "https://www.gstatic.com/firebasejs/12.17.0/firebase
 
 // Estes valores são públicos por natureza. Quem protege os dados são as regras
 // em database.rules.json, que precisam estar publicadas no console do Firebase.
-const firebaseConfig = {
+export const firebaseConfig = {
 	apiKey: "AIzaSyD7ov1b8hi9vrWiNqGxIUlAbZKtvlt2IY0",
 	authDomain: "anonimus-27c23.firebaseapp.com",
 	databaseURL: "https://anonimus-27c23-default-rtdb.firebaseio.com",
