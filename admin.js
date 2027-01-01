@@ -139,7 +139,7 @@ function cartao({ uid, denuncias, banido, menor, suspensoAte }, feitas, aberto) 
 		li.append(el('p', 'motivos', Object.entries(totais).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${MOTIVOS[m] || m}: ${n}`).join(', ')));
 		li.append(el('p', 'detalhe', `Última em ${data(denuncias[0].ts)}`));
 		const detalhes = el('details', '', el('summary', '', 'Ver cada denúncia'),
-			el('ul', 'detalhe', ...denuncias.map(d => el('li', '', `${data(d.ts)}: ${MOTIVOS[d.motivo] || d.motivo}, por ${apelido(d.quem)} (fez ${plural(feitas[d.quem], 'denúncia', 'denúncias')} ao todo)`, ...(d.copia ? [botaoConversa(uid, d)] : [])))),
+			el('ul', 'detalhe', ...denuncias.map(d => el('li', '', `${data(d.ts)}: ${MOTIVOS[d.motivo] || d.motivo}, por ${apelido(d.quem)} (fez ${plural(feitas[d.quem], 'denúncia', 'denúncias')} ao todo)`))),
 			el('p', 'detalhe', `Código completo: ${uid}`));
 		detalhes.dataset.uid = uid;
 		detalhes.open = aberto;
@@ -162,13 +162,17 @@ function cartao({ uid, denuncias, banido, menor, suspensoAte }, feitas, aberto) 
 		acao('Desbanir', 'botao botao-suave', { [`banidos/${uid}`]: null }, `Desbanir ${apelido(uid)}?`, 'A pessoa volta a poder conversar. As denúncias continuam na lista.');
 		if (denuncias.length) acao('Apagar denúncias', 'botao botao-suave', apagar, `Apagar as denúncias de ${apelido(uid)}?`, 'Elas e as conversas enviadas são apagadas de vez. A pessoa continua banida.');
 	} else {
-		acao('Banir', 'botao', { [`banidos/${uid}`]: true }, `Banir ${apelido(uid)}?`, 'A pessoa não consegue mais entrar em conversas. Dá para desfazer na aba Banidos.');
+		acao('Banir', comCopia ? 'botao botao-suave' : 'botao', { [`banidos/${uid}`]: true }, `Banir ${apelido(uid)}?`, 'A pessoa não consegue mais entrar em conversas. Dá para desfazer na aba Banidos.');
 		acao('Descartar', 'botao botao-suave', apagar, `Descartar as denúncias de ${apelido(uid)}?`, 'Elas e as conversas enviadas são apagadas de vez, e a suspensão, se houver, acaba.');
 	}
 	if (comCopia) {
 		const b = el('button', 'botao botao-suave', 'Baixar para análise');
 		b.type = 'button';
 		b.addEventListener('click', () => baixar(uid, denuncias).catch(falhou));
+		const ver = el('button', 'botao', comCopia > 1 ? 'Ver conversas' : 'Ver conversa');
+		ver.type = 'button';
+		ver.addEventListener('click', () => abrirConversas(uid, denuncias.filter(d => d.copia)));
+		acoes.prepend(ver);
 		acoes.append(b);
 	}
 	li.append(acoes);
@@ -181,33 +185,85 @@ document.querySelectorAll('[data-aba]').forEach(botao => botao.addEventListener(
 }));
 
 // ---------- Conversas enviadas ----------
-// O texto veio do navegador de quem denunciou: conferir o formato e nunca tratar como HTML.
+// Tudo veio do navegador de quem denunciou: conferir o formato e nunca tratar como HTML.
+// SVG fica de fora de propósito.
+const MIME_ACEITO = /^(image\/(jpeg|png|webp|gif)|(audio|video)\/[\w.+-]+(;\s*codecs=[\w.,"+-]+)?)$/i;
+
+function lerMidia(midia) {
+	if (!midia || !MIME_ACEITO.test(midia.mime) || !/^[A-Za-z0-9+/]+=*$/.test(midia.base64)) return {};
+	return { midia: { mime: midia.mime, base64: midia.base64 } };
+}
+
 function lerConversa(json) {
 	try {
-		return JSON.parse(json).map(m => ({ de: m.de === 'denunciante' ? 'denunciante' : 'denunciado', texto: String(m.texto), seg: Number(m.seg) || 0 }));
+		return JSON.parse(json).map(m => ({ de: m.de === 'denunciante' ? 'denunciante' : 'denunciado', texto: String(m.texto), seg: Number(m.seg) || 0, ...lerMidia(m.midia) }));
 	} catch {
 		return [];
 	}
 }
 
 const relogio = seg => `${Math.floor(seg / 60)}:${String(Math.floor(seg % 60)).padStart(2, '0')}`;
+const NOME_MIDIA = { image: 'foto', audio: 'áudio', video: 'vídeo' };
 
-function botaoConversa(uid, { quem }) {
-	const b = el('button', 'ver', 'Ver conversa');
+// A mídia só aparece com um toque: pode ser chocante.
+function botaoMidia({ mime, base64 }) {
+	const tipo = mime.split('/')[0].toLowerCase();
+	const b = el('button', 'botao botao-suave', `Mostrar ${NOME_MIDIA[tipo]}`);
 	b.type = 'button';
-	b.addEventListener('click', async () => {
-		$('erro-painel').textContent = '';
-		try {
-			const mensagens = lerConversa((await get(ref(db, `conversas/${uid}/${quem}`))).val());
-			$('mensagens').replaceChildren(...(mensagens.length ? mensagens : [{ texto: 'Não foi possível ler esta conversa.' }]).map(m =>
-				m.de ? el('li', m.de, el('strong', '', `${m.de === 'denunciado' ? 'Denunciado' : 'Denunciante'}, ${relogio(m.seg)}`), m.texto) : el('li', '', m.texto)));
-			$('conversa').showModal();
-		} catch (erro) {
-			falhou(erro);
-		}
+	b.addEventListener('click', () => {
+		const m = el(tipo === 'image' ? 'img' : tipo);
+		if (tipo === 'image') m.alt = 'Foto enviada na conversa';
+		else m.controls = true;
+		m.addEventListener('error', () => m.replaceWith(`Não foi possível abrir este ${NOME_MIDIA[tipo]}.`.replace('este foto', 'esta foto')));
+		m.src = `data:${mime};base64,${base64}`;
+		b.replaceWith(m);
 	});
 	return b;
 }
+
+function balao({ de, texto, seg, midia }) {
+	const li = el('li', de, el('strong', '', `${de === 'denunciado' ? 'Denunciado' : 'Denunciante'}, ${relogio(seg)}`));
+	if (midia) {
+		li.append(botaoMidia(midia));
+		texto = texto.replace(/^\[(foto|áudio)\]\s*/, ''); // sobra só a legenda
+	}
+	if (texto) li.append(el('span', '', texto));
+	return li;
+}
+
+let aberta = { uid: '', lista: [], i: 0 };
+
+function abrirConversas(uid, lista) {
+	aberta = { uid, lista, i: 0 };
+	$('erro-painel').textContent = '';
+	$('navegar').hidden = lista.length < 2;
+	$('conversa').showModal();
+	mostrarConversa();
+}
+
+async function mostrarConversa() {
+	const vez = { ...aberta };
+	const { uid, lista, i } = vez;
+	const d = lista[i];
+	$('conversa-posicao').textContent = `${i + 1} de ${lista.length}`;
+	$('conversa-anterior').disabled = i === 0;
+	$('conversa-proxima').disabled = i === lista.length - 1;
+	$('conversa-detalhe').textContent = `${MOTIVOS[d.motivo] || d.motivo}, em ${data(d.ts)}`;
+	$('mensagens').replaceChildren(el('li', 'nota', 'Carregando…'));
+	let itens;
+	try {
+		itens = lerConversa((await get(ref(db, `conversas/${uid}/${d.quem}`))).val()).map(balao);
+	} catch (erro) {
+		console.error(erro);
+		itens = [];
+	}
+	if (aberta.uid !== uid || aberta.i !== i || !$('conversa').open) return; // já mudou de conversa
+	$('mensagens').replaceChildren(...(itens.length ? itens : [el('li', 'nota', 'Não foi possível ler esta conversa.')]));
+}
+
+$('conversa-anterior').addEventListener('click', () => { aberta.i--; mostrarConversa(); });
+$('conversa-proxima').addEventListener('click', () => { aberta.i++; mostrarConversa(); });
+$('conversa').addEventListener('close', () => $('mensagens').replaceChildren()); // para áudio e libera memória
 
 // Um arquivo por caso, sem os códigos das pessoas, para analisar fora daqui.
 async function baixar(uid, denuncias) {

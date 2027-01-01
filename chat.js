@@ -780,7 +780,7 @@ async function computeWaveformPeaks(blob, barCount) {
 
 // --- Renderização da bolha de mensagem de áudio ---
 function printAudioMessage({ url, duration, peaks }, type) {
-	registrar(type, '[áudio]');
+	registrar(type, '[áudio]', () => lerUrl(url));
 	const bubble = document.createElement('div');
 	bubble.className = `message-bubble audio-bubble ${type}`;
 
@@ -850,7 +850,7 @@ function printAudioMessage({ url, duration, peaks }, type) {
 
 // --- Renderização da bolha de mensagem de imagem ---
 function printImageMessage(dataUrl, caption, type) {
-	registrar(type, `[foto] ${caption}`.trim());
+	registrar(type, `[foto] ${caption}`.trim(), () => lerUrl(dataUrl));
 	const bubble = document.createElement('div');
 	bubble.className = `message-bubble image-bubble ${type}`;
 
@@ -1123,20 +1123,47 @@ function parseSimpleMarkdown(rawText) {
 
 // Fica só na memória. Sai daqui apenas se a pessoa denunciar e autorizar a cópia.
 const MAX_REGISTRO = 300;
-const MAX_COPIA = 20000; // o mesmo limite de database.rules.json
+const MAX_TEXTO = 18000;    // as regras do banco aceitam 20 mil caracteres só de texto
+const MAX_MIDIA = 1900000;  // e 2 milhões com fotos e áudios
+const LADO_FOTO_COPIA = 800;
 let registro = [];
 
-function registrar(type, texto) {
-	registro.push({ de: type === 'sent' ? 'denunciante' : 'denunciado', texto: texto.slice(0, 2000), ts: Date.now() });
+// lerMidia devolve uma promessa de Blob; só é chamada se a cópia for enviada.
+function registrar(type, texto, lerMidia = null) {
+	registro.push({ de: type === 'sent' ? 'denunciante' : 'denunciado', texto: texto.slice(0, 2000), ts: Date.now(), lerMidia });
 	if (registro.length > MAX_REGISTRO) registro.shift();
 }
 
+const lerUrl = url => fetch(url).then(r => r.blob());
+
+async function midiaParaCopia(lerMidia) {
+	const blob = await lerMidia();
+	const dataUrl = blob.type.startsWith('image/')
+		? await resizeImageFile(blob, LADO_FOTO_COPIA, 0.6)
+		: `data:${blob.type};base64,${await blobToBase64(blob)}`;
+	const [cabecalho, base64] = dataUrl.split(';base64,');
+	return { mime: cabecalho.slice(5), base64 };
+}
+
 // As mensagens mais recentes que couberem, com o tempo em segundos desde a primeira.
-function copiaDaConversa() {
-	const mensagens = registro.map(({ de, texto, ts }) => ({ de, texto, seg: Math.round((ts - registro[0].ts) / 1000) }));
-	let copia;
-	while ((copia = JSON.stringify(mensagens)).length > MAX_COPIA) mensagens.shift();
-	return copia;
+async function copiaDaConversa(comMidia) {
+	const inicio = registro[0].ts;
+	const itens = registro.map(({ de, texto, ts, lerMidia }) => ({ lerMidia, msg: { de, texto, seg: Math.round((ts - inicio) / 1000) } }));
+	while (JSON.stringify(itens.map(i => i.msg)).length > MAX_TEXTO) itens.shift();
+
+	let resta = MAX_MIDIA;
+	for (const { lerMidia, msg } of comMidia ? [...itens].reverse() : []) {
+		if (!lerMidia || resta < 20000) continue; // sem espaço, fica só o "[foto]"
+		try {
+			const midia = await midiaParaCopia(lerMidia);
+			if (midia.base64.length > resta) continue;
+			msg.midia = midia;
+			resta -= midia.base64.length + 200;
+		} catch (erro) {
+			console.warn('Mídia fora da cópia:', erro);
+		}
+	}
+	return JSON.stringify(itens.map(i => i.msg));
 }
 
 function printMessage(text, type) {
@@ -1203,12 +1230,15 @@ reportDialog.addEventListener('close', () => {
 	if (acao !== 'denunciar' && acao !== 'bloquear') return;
 	if (acao === 'bloquear') return concluir(null, null);
 	if (!registro.length) return concluir(motivoEscolhido(), null); // nada para copiar
+	const menor = motivoEscolhido() === 'menor';
+	document.getElementById('copyComMidia').hidden = menor;
+	document.getElementById('copySemMidia').hidden = !menor;
 	copyDialog.returnValue = '';
 	copyDialog.showModal();
 });
 
 copyDialog.addEventListener('close', () => {
-	if (copyDialog.returnValue === 'com') concluir(motivoEscolhido(), copiaDaConversa());
+	if (copyDialog.returnValue === 'com') concluir(motivoEscolhido(), copiaDaConversa(motivoEscolhido() !== 'menor'));
 	else if (copyDialog.returnValue === 'sem') concluir(motivoEscolhido(), null);
 	else { // Voltar mantém o motivo marcado
 		reportDialog.returnValue = '';
