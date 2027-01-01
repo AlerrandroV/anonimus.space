@@ -56,6 +56,13 @@ main { flex: 1; display: flex; }
 }
 
 #btn-avatar { margin-top: -8px; }
+.conta-campos { display: grid; gap: 16px; }
+.conta-campos[hidden] { display: none; }
+.conta-campos > .ajuda { margin-top: 0; }
+.conta-rodape { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; margin-top: -12px; }
+.conta-rodape a { display: inline-flex; align-items: center; min-height: 44px; color: var(--texto); font-weight: 700; }
+.conta-rodape a[hidden] { display: none; }
+.conta-rodape p { margin: 0 0 0 auto; padding: 0; text-align: right; }
 .perfil-quem { display: flex; align-items: center; gap: 16px; }
 
 /* ---------- Termos e início ---------- */

@@ -2,7 +2,7 @@
 // As conversas continuam sem histórico: "chamar" abre uma sala nova, igual à do chat.
 import { ref, get, set, remove, update, onValue, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
 import { auth, db, entrar } from "./firebase.js";
-import { CHAVE_FOTO } from "./foto.js";
+import { lerPerfilLocal } from "./perfil-local.js";
 
 const MAX_FOTO = 60000; // os mesmos limites de database.rules.json
 const FOTO = 'data:image/jpeg;base64,';
@@ -66,17 +66,8 @@ export async function temConta() {
 // ---------- Passagem para a tela de chat ----------
 const CHAVE_CHAMADA = 'anonimus_chamada';
 
-export function perfilDoChat() {
-	const ler = (onde, chave) => { try { return JSON.parse(onde.getItem(chave)); } catch { return null; } };
-	return {
-		name: 'Anônimo', gender: 'neutro', interest: 'neutro', privado: localStorage.getItem('anonimus_privado') !== 'nao',
-		...(ler(sessionStorage, 'anonimus_my_data') || ler(localStorage, 'anonimus_ultimo')),
-		avatar: localStorage.getItem(CHAVE_FOTO) || ''
-	};
-}
-
 export function abrirConversa(uid, nome, sala = null) {
-	sessionStorage.setItem('anonimus_my_data', JSON.stringify(perfilDoChat()));
+	sessionStorage.setItem('anonimus_my_data', JSON.stringify(lerPerfilLocal()));
 	sessionStorage.setItem(CHAVE_CHAMADA, JSON.stringify({ uid, nome, sala }));
 	location.href = 'chat.html#contato';
 }

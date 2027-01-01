@@ -28,7 +28,7 @@
 				<a href="contatos.html" class="botao-icone" aria-label="Contatos" data-contatos>
 					<svg class="icone" aria-hidden="true"><use href="icones.svg#users"/></svg>
 				</a>
-				<a href="config.html" class="botao-icone" aria-label="Perfil e configurações">
+				<a href="config.html" class="botao-icone" aria-label="Configurações">
 					<svg class="icone" aria-hidden="true"><use href="icones.svg#sliders-horizontal"/></svg>
 				</a>
 			</div>
@@ -63,6 +63,27 @@
 			</div>
 			<button type="button" id="btn-avatar" class="botao botao-suave">Criar meu avatar</button>
 
+			<div id="conta-campos" class="conta-campos" hidden>
+				<div class="campo" id="campo-arroba">
+					<label for="arroba">Seu @</label>
+					<div class="com-botao">
+						<input type="text" id="arroba" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="21" aria-describedby="arroba-ajuda">
+						<button type="button" id="btn-arroba">Criar</button>
+					</div>
+					<p id="arroba-ajuda" class="ajuda" role="status">De 3 a 20 letras sem acento, números ou _</p>
+				</div>
+				<div class="campo" id="campo-bio" hidden>
+					<label for="bio">Biografia</label>
+					<textarea id="bio" maxlength="160" rows="3" aria-describedby="bio-conta"></textarea>
+					<p id="bio-conta" class="ajuda"></p>
+				</div>
+				<p class="ajuda">Quem souber seu @ vê este nome, a foto e a biografia. No chat, ninguém vê seu @.</p>
+				<div class="conta-rodape">
+					<a id="ver-perfil" hidden>Ver meu perfil</a>
+					<p id="perfil-situacao" class="ajuda" role="status"></p>
+				</div>
+			</div>
+
 			<fieldset class="escolha">
 				<legend>Meu gênero</legend>
 				<div class="opcoes">
@@ -90,7 +111,7 @@
 			<details class="termos">
 				<summary>Termos de uso <svg class="icone" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
 				<p><strong>1. Privacidade:</strong> Com “Ocultar meu IP” ligado, as mensagens passam criptografadas pelo nosso banco de dados e são apagadas na entrega. Se os dois desligarem, a conexão é direta, e um pode descobrir o IP do outro. Ao fechar o app, a conversa desaparece. Guardamos um código anônimo do seu navegador, com quem ele conversou recentemente, seus bloqueios e as denúncias, para combater abusos. Quem denuncia pode escolher enviar uma cópia da conversa, com textos, fotos e áudios dos dois lados, sem os nomes dos perfis. Quando a denúncia envolve menor de idade, só os textos são copiados. Só os administradores leem essa cópia, que pode ser analisada com ajuda de inteligência artificial e é apagada quando o caso é descartado.</p>
-				<p><strong>Conta (opcional):</strong> Quem entra com o Google pode ter um @ e um perfil público, com nome, foto e biografia, visível para quem souber o @. Seu e-mail fica só no sistema de login e não aparece para ninguém. O chat não mostra seu @ a quem conversa com você. Se você e outra pessoa aceitarem manter contato, guardamos o nome e a foto que cada um usava no chat, até um dos dois remover. Dá para apagar a conta nas configurações.</p>
+				<p><strong>Conta (opcional):</strong> Quem entra com o Google pode ter um @ e um perfil público, com biografia e o mesmo nome e foto do chat, visível para quem souber o @. Seu e-mail fica só no sistema de login e não aparece para ninguém. O chat não mostra seu @ a quem conversa com você. Se você e outra pessoa aceitarem manter contato, guardamos o nome e a foto que cada um usava no chat, até um dos dois remover. Dá para apagar a conta nas configurações.</p>
 				<p><strong>2. Conduta:</strong> É terminantemente proibido o uso desta plataforma para atividades ilegais, assédio, spam ou compartilhamento de conteúdo ilícito. Respeite o próximo.</p>
 				<p><strong>3. Responsabilidade:</strong> O anonimato não isenta o usuário das leis vigentes. Quem for denunciado por várias pessoas, ou uma única vez por envolver menor de idade, fica suspenso por 24 horas e pode ser banido, por meio do código anônimo do navegador.</p>
 				<p><strong>4. Limitação:</strong> O uso é por sua conta e risco. O sistema atua apenas como uma ponte tecnológica e não tem controle sobre o conteúdo enviado entre os pares.</p>

@@ -6,6 +6,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-auth.js";
 import { ref, get, set, update, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
 import { auth, db, entrar } from "./firebase.js";
+import { esquecerNomeEFoto } from "./perfil-local.js";
 
 // O Firebase só aceita senha junto de um e-mail. Usamos um endereço interno, com um código
 // sorteado: trocar de @ não muda o login, e o e-mail de verdade nunca fica exposto.
@@ -110,7 +111,10 @@ export async function definirSenha(senha, arroba) {
 	await set(ref(db, `perfis/${arroba}`), { ...perfil, ts: serverTimestamp(), login: email.slice(0, -DOMINIO.length) });
 }
 
-export const sair = () => signOut(auth);
+export async function sair() {
+	await signOut(auth);
+	esquecerNomeEFoto();
+}
 
 export async function apagarConta() {
 	const usuario = auth.currentUser;
@@ -125,6 +129,7 @@ export async function apagarConta() {
 	for (const de of Object.keys(await ler(`pedidos/${usuario.uid}`) || {})) limpeza[`pedidos/${usuario.uid}/${de}`] = null;
 	if (Object.keys(limpeza).length) await update(ref(db), limpeza);
 	await deleteUser(usuario);
+	esquecerNomeEFoto();
 }
 
 export async function denunciarPerfil(arroba) {
