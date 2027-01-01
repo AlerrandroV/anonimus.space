@@ -1,0 +1,14 @@
+/* contatos.css - Lista de contatos (usa também config.css) */
+.pessoas { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pessoas li { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 12px; padding: 12px 0; }
+.pessoas li + li { border-top: 1px solid var(--linha); }
+.pessoas .foto-contato { position: relative; display: grid; place-items: center; width: 52px; height: 52px; overflow: hidden; border-radius: 50%; border-bottom-right-radius: 12%; background: var(--outro); color: var(--sobre-cor); }
+.foto-contato img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pessoas strong { display: block; overflow-wrap: anywhere; line-height: 1.3; }
+.situacao { display: flex; align-items: center; gap: 6px; color: var(--texto-suave); font-size: .875rem; }
+.situacao.online { color: var(--texto); font-weight: 700; }
+.situacao.online::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: #16a34a; }
+.acoes-contato { grid-column: 1 / -1; display: flex; gap: 8px; }
+.acoes-contato .botao { flex: 1; min-height: 44px; padding: 0 12px; }
+.no-texto { display: inline-block; width: 20px; height: 20px; vertical-align: -4px; }
+#estado:empty, main > .erro:empty { display: none; }

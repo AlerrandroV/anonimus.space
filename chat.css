@@ -11,8 +11,8 @@
 .busca, .fim { display: none; }
 [data-estado="procurando"] .busca { display: grid; }
 [data-estado="encerrado"] .fim { display: grid; }
-[data-estado="procurando"] :is(.mensagens, .rodape, .pular, .denunciar, .avatar),
-[data-estado="encerrado"] :is(.rodape, .pular, .denunciar) { display: none; }
+[data-estado="procurando"] :is(.mensagens, .rodape, .pular, .denunciar, .contato, .avatar),
+[data-estado="encerrado"] :is(.rodape, .pular, .denunciar, .contato) { display: none; }
 [data-estado="procurando"] .parceiro { opacity: 0; } /* o texto grande já diz; aqui fica só para leitor de tela */
 
 /* ---------- Topo ---------- */
@@ -71,6 +71,9 @@
 @keyframes aproximar { from { transform: translateX(var(--de)); } to { transform: none; } }
 .busca h2 { font-size: 1.75rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.2; }
 .busca p { max-width: 30ch; margin-top: 8px; color: var(--texto-suave); }
+.busca-convite { display: grid; justify-items: center; gap: 16px; margin-top: 32px; }
+.busca-convite :is(strong, span) { display: block; }
+.busca-convite strong { color: var(--texto); }
 
 /* ---------- Mensagens ---------- */
 .mensagens {
@@ -86,6 +89,10 @@
 .mensagens:focus-visible { outline-offset: -3px; }
 .inicio { margin: auto 0; padding: 24px; text-align: center; color: var(--texto-suave); }
 .inicio strong { display: block; color: var(--texto); font-size: 1.375rem; font-weight: 800; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.pergunta { display: grid; justify-items: center; gap: 4px; max-width: 360px; margin: 24px auto 0; padding: 20px; border-radius: 24px; background: var(--bloco); }
+.pergunta span { font-size: .9375rem; }
+.pergunta q { color: var(--texto); font-size: 1.125rem; font-weight: 700; line-height: 1.35; quotes: none; text-wrap: balance; }
+.pergunta .botao { min-height: 44px; margin-top: 12px; padding: 0 18px; }
 
 .message-bubble {
 	max-width: min(80%, 520px);
@@ -99,6 +106,16 @@
 .message-bubble.sent { align-self: flex-end; background: var(--voce); color: var(--sobre-cor); border-bottom-right-radius: 6px; }
 .message-bubble.sent + .received, .message-bubble.received + .sent { margin-top: 8px; }
 .message-bubble code { padding: 2px 6px; border-radius: 6px; background: rgb(0 0 0 / .16); font-family: ui-monospace, monospace; font-size: .9em; }
+
+/* ---------- Contatos ---------- */
+.topo { gap: 4px; }
+.topo .parceiro { margin-right: 4px; }
+.contato.feito { color: var(--outro-texto); }
+.nota-chat { align-self: center; max-width: 340px; margin: 8px 0; color: var(--texto-suave); font-size: .9375rem; text-align: center; }
+.pedido-contato { align-self: center; display: grid; gap: 12px; width: min(340px, 100%); margin: 8px 0; padding: 20px; border-radius: 24px; background: var(--bloco); text-align: center; overflow-wrap: anywhere; }
+.pedido-contato strong { font-weight: 800; }
+.pedido-contato div { display: flex; gap: 8px; }
+.pedido-contato .botao { flex: 1; min-height: 44px; padding: 0 12px; }
 
 /* ---------- Conversa encerrada ---------- */
 .fim {

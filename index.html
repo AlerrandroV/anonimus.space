@@ -13,19 +13,33 @@
 	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
 	<link rel="stylesheet" href="base.css">
 	<link rel="stylesheet" href="style.css">
+	<link rel="stylesheet" href="formulario.css">
+	<link rel="stylesheet" href="foto.css">
 	<script defer src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
 </head>
 <body>
 	<header class="capa">
 		<div class="capa-topo">
 			<span class="marca">Anonimus.space</span>
-			<button type="button" class="botao-icone" data-tema aria-label="Trocar tema">
-				<svg class="icone" aria-hidden="true"><use href="icones.svg#sun"/></svg>
-			</button>
+			<div class="capa-botoes">
+				<button type="button" class="botao-icone" data-tema aria-label="Trocar tema">
+					<svg class="icone" aria-hidden="true"><use href="icones.svg#sun"/></svg>
+				</button>
+				<a href="contatos.html" class="botao-icone" aria-label="Contatos" data-contatos>
+					<svg class="icone" aria-hidden="true"><use href="icones.svg#users"/></svg>
+				</a>
+				<a href="config.html" class="botao-icone" aria-label="Perfil e configurações">
+					<svg class="icone" aria-hidden="true"><use href="icones.svg#sliders-horizontal"/></svg>
+				</a>
+			</div>
 		</div>
 		<div class="capa-texto">
 			<h1>Converse com alguém que você nunca viu.</h1>
 			<p id="online" hidden><strong id="online-count">0</strong> <span id="online-rotulo">pessoas online</span></p>
+			<div class="agenda">
+				<p><strong id="agenda-contagem"></strong><span id="agenda-horario"></span></p>
+				<button type="button" id="btn-convidar" class="botao">Convidar</button>
+			</div>
 		</div>
 		<div class="encontro capa-encontro" aria-hidden="true"><i></i><i></i></div>
 	</header>
@@ -47,6 +61,7 @@
 					<input type="text" id="input-nickname" value="Anonimus" maxlength="40" autocomplete="nickname">
 				</div>
 			</div>
+			<button type="button" id="btn-avatar" class="botao botao-suave">Criar meu avatar</button>
 
 			<fieldset class="escolha">
 				<legend>Meu gênero</legend>
@@ -75,8 +90,9 @@
 			<details class="termos">
 				<summary>Termos de uso <svg class="icone" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
 				<p><strong>1. Privacidade:</strong> Com “Ocultar meu IP” ligado, as mensagens passam criptografadas pelo nosso banco de dados e são apagadas na entrega. Se os dois desligarem, a conexão é direta, e um pode descobrir o IP do outro. Ao fechar o app, a conversa desaparece. Guardamos um código anônimo do seu navegador, com quem ele conversou recentemente, seus bloqueios e as denúncias, para combater abusos. Quem denuncia pode escolher enviar uma cópia da conversa, com textos, fotos e áudios dos dois lados, sem os nomes dos perfis. Quando a denúncia envolve menor de idade, só os textos são copiados. Só os administradores leem essa cópia, que pode ser analisada com ajuda de inteligência artificial e é apagada quando o caso é descartado.</p>
+				<p><strong>Conta (opcional):</strong> Quem entra com o Google pode ter um @ e um perfil público, com nome, foto e biografia, visível para quem souber o @. Seu e-mail fica só no sistema de login e não aparece para ninguém. O chat não mostra seu @ a quem conversa com você. Se você e outra pessoa aceitarem manter contato, guardamos o nome e a foto que cada um usava no chat, até um dos dois remover. Dá para apagar a conta nas configurações.</p>
 				<p><strong>2. Conduta:</strong> É terminantemente proibido o uso desta plataforma para atividades ilegais, assédio, spam ou compartilhamento de conteúdo ilícito. Respeite o próximo.</p>
-				<p><strong>3. Responsabilidade:</strong> O anonimato não isenta o usuário das leis vigentes. Quem for denunciado por várias pessoas fica suspenso e pode ser banido, por meio do código anônimo do navegador.</p>
+				<p><strong>3. Responsabilidade:</strong> O anonimato não isenta o usuário das leis vigentes. Quem for denunciado por várias pessoas, ou uma única vez por envolver menor de idade, fica suspenso por 24 horas e pode ser banido, por meio do código anônimo do navegador.</p>
 				<p><strong>4. Limitação:</strong> O uso é por sua conta e risco. O sistema atua apenas como uma ponte tecnológica e não tem controle sobre o conteúdo enviado entre os pares.</p>
 			</details>
 
@@ -92,35 +108,18 @@
 		</form>
 	</main>
 
-	<dialog id="cropper-dialog" class="dialogo" aria-labelledby="crop-titulo">
-		<h2 id="crop-titulo">Ajuste sua foto</h2>
-		<div class="corte"><img id="image-to-crop" alt="Foto a ser cortada"></div>
-		<div class="dialogo-acoes">
-			<button type="button" class="botao botao-suave" id="btn-cancel-crop">Cancelar</button>
-			<button type="button" class="botao" id="btn-confirm-crop">Salvar foto</button>
-		</div>
-	</dialog>
-
 	<script type="module">
-		import { ref, onValue, onDisconnect, set } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
-		import { db, entrar } from "./firebase.js";
-
-		// Cada pessoa ocupa um lugar em usuarios_online, com o uid do login anônimo.
-		const minhaPresenca = ref(db, `usuarios_online/${await entrar()}`);
-
-		onValue(ref(db, '.info/connected'), snap => {
-			if (snap.val() !== true) return;
-			// onDisconnect pede ao servidor para apagar o lugar se a aba fechar ou a rede cair.
-			onDisconnect(minhaPresenca).remove().then(() => set(minhaPresenca, true));
-		});
-
-		// Outra aba deste navegador usa o mesmo lugar e o apaga ao fechar: recoloca.
-		onValue(minhaPresenca, snap => { if (!snap.exists()) set(minhaPresenca, true); });
-
-		onValue(ref(db, 'usuarios_online'), snap => {
-			document.getElementById('online-count').textContent = snap.size;
-			document.getElementById('online-rotulo').textContent = snap.size === 1 ? 'pessoa online' : 'pessoas online';
-			document.getElementById('online').hidden = snap.size === 0;
+		import { mostrarAgenda, ligarConvite } from "./agenda.js";
+		mostrarAgenda(document.getElementById('agenda-contagem'), document.getElementById('agenda-horario'));
+		ligarConvite(document.getElementById('btn-convidar'));
+	</script>
+	<script type="module">
+		import { ficarOnline, contarOnline } from "./presenca.js";
+		ficarOnline();
+		contarOnline(total => {
+			document.getElementById('online-count').textContent = total;
+			document.getElementById('online-rotulo').textContent = total === 1 ? 'pessoa online' : 'pessoas online';
+			document.getElementById('online').hidden = total === 0;
 		});
 	</script>
 	<script type="module" src="script.js"></script>

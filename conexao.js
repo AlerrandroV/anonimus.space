@@ -43,12 +43,33 @@ export function procurar(perfil, eventos) {
 	atual.iniciar();
 }
 
+// Conversa com um contato. Com sala, atende o chamado dele; sem sala, chama.
+export function chamar(perfil, eventos, uid, sala = null) {
+	encerrar();
+	ultimoParceiro = null;
+	atual = new Busca(perfil, eventos);
+	atual.contato = { uid, sala };
+	atual.iniciar();
+}
+
 export function encerrar() {
 	if (atual) atual.fechar();
 	atual = null;
 }
 
 export const conectado = () => !!atual && atual.fase === 'conectado';
+
+export const parceiro = () => ultimoParceiro;
+
+// No modo direto ficamos fora do Firebase: volta só pelo tempo da operação.
+export async function comFirebase(operacao) {
+	goOnline(db);
+	try {
+		return await comLimite(operacao(), 15000);
+	} finally {
+		if (!atual || atual.modo === 'p2p') goOffline(db);
+	}
+}
 
 // Encerra a conversa e bloqueia a pessoa; com motivo, também denuncia.
 // A cópia da conversa (promessa de texto) só vem quando quem denuncia autorizou.
@@ -59,15 +80,36 @@ export async function bloquear(motivo = null, copiaPronta = null) {
 	encerrar();
 	goOnline(db); // no modo direto estávamos fora do Firebase
 	const [eu, copia] = await Promise.all([entrar(), copiaPronta]);
-	const mudancas = { [`bloqueios/${eu}/${alvo}`]: true };
+	const mudancas = {
+		[`bloqueios/${eu}/${alvo}`]: true,
+		// Quem é bloqueado deixa de ser contato, dos dois lados.
+		[`contatos/${eu}/${alvo}`]: null,
+		[`contatos/${alvo}/${eu}`]: null,
+		[`pedidos/${eu}/${alvo}`]: null,
+		[`pedidos/${alvo}/${eu}`]: null
+	};
 	if (motivo) {
 		mudancas[`denuncias/${alvo}/${eu}`] = { motivo, ts: serverTimestamp(), ...(copia && { copia: true }) };
 		if (copia) mudancas[`conversas/${alvo}/${eu}`] = copia;
-		mudancas[`contagem/${alvo}`] = { n: increment(1), ts: serverTimestamp() };
+		mudancas[`contagem/${alvo}/n`] = increment(1);
+		mudancas[`contagem/${alvo}/ts`] = serverTimestamp();
+		if (motivo === 'menor' && await podeSuspenderNaHora(eu)) {
+			mudancas[`contagem/${alvo}/menor`] = serverTimestamp();
+			mudancas[`alertas/${eu}`] = serverTimestamp();
+		}
 	}
 	await comLimite(update(ref(db), mudancas), copia ? 60000 : 10000);
 	if (ultimoParceiro === alvo) ultimoParceiro = null;
 	if (!atual) goOffline(db);
+}
+
+// "Envolve menor" suspende já na primeira denúncia, mas cada pessoa só causa isso uma vez
+// por dia, e não enquanto estiver suspensa pelo mesmo motivo. As regras do banco exigem igual.
+async function podeSuspenderNaHora(eu) {
+	const ler = caminho => get(ref(db, caminho)).then(s => s.val() || 0);
+	const limite = Date.now() - UM_DIA_MS;
+	const [alerta, suspensao] = await comLimite(Promise.all([ler(`alertas/${eu}`), ler(`contagem/${eu}/menor`)]), 10000);
+	return alerta < limite && suspensao < limite;
 }
 
 // Um chat por navegador: duas abas teriam a mesma conta e brigariam pelo lugar na fila.
@@ -112,12 +154,43 @@ class Busca {
 			if (!this.viva) return;
 			goOnline(db);
 			this.uid = await entrar();
-			if (this.viva) await this.entrarNaFila();
+			if (this.viva) await (this.contato ? this.falarComContato() : this.entrarNaFila());
 		} catch (erro) {
 			if (!this.viva) return;
 			this.fechar();
 			this.eventos.aoFalhar(erro);
 		}
+	}
+
+	// ---------- CONTATO: pula a fila e vai direto para a sala ----------
+	async falarComContato() {
+		const { uid } = this.contato;
+		const meuChamado = ref(db, `chamados/${this.uid}/${uid}`);
+		const sala = this.contato.sala || (await get(meuChamado)).val()?.sala; // se ele já está chamando, atende
+		if (!this.viva) return;
+		if (sala) {
+			this.atendendo = true;
+			await this.entrarNaSala(sala, uid, false);
+			remove(meuChamado).catch(() => {});
+			return;
+		}
+
+		const nova = push(ref(db, 'salas')).key;
+		this.chamadoRef = ref(db, `chamados/${uid}/${this.uid}`);
+		await onDisconnect(this.chamadoRef).remove();
+		try {
+			await update(ref(db), {
+				[`salas/${nova}/membros`]: { [this.uid]: true, [uid]: true },
+				[`salas/${nova}/chamado`]: uid,
+				[`chamados/${uid}/${this.uid}`]: { sala: nova, ts: serverTimestamp() },
+				[`encontros/${this.uid}/${uid}`]: serverTimestamp(),
+				[`encontros/${uid}/${this.uid}`]: serverTimestamp()
+			});
+		} catch (erro) {
+			throw erroCom(await this.suspenso() ? 'suspenso' : 'contato-indisponivel');
+		}
+		if (!this.viva) { remove(ref(db, `salas/${nova}`)).catch(() => {}); return; }
+		await this.entrarNaSala(nova, uid, true);
 	}
 
 	// ---------- 1. FILA ----------
@@ -161,7 +234,7 @@ class Busca {
 	async suspenso() {
 		const ler = async caminho => (await get(ref(db, `${caminho}/${this.uid}`))).val();
 		const [banido, contagem] = await Promise.all([ler('banidos'), ler('contagem')]).catch(() => []);
-		return !!banido || (!!contagem && contagem.n >= 5 && contagem.ts > Date.now() - UM_DIA_MS);
+		return !!banido || (!!contagem && ((contagem.n >= 5 && contagem.ts > Date.now() - UM_DIA_MS) || contagem.menor > Date.now() - UM_DIA_MS));
 	}
 
 	// Passado o prazo de denúncia, o registro não serve para mais nada.
@@ -225,10 +298,15 @@ class Busca {
 		this.salaRef = ref(db, `salas/${sala}`);
 		this.minhaCaixa = ref(db, `salas/${sala}/sinais/${this.uid}`);
 
-		const desistir = setTimeout(() => this.recomecar(), LIMITE_TOTAL_MS);
-		this.limiteP2P = setTimeout(() => this.usarRelay(), LIMITE_P2P_MS);
-		this.limpezas.push(() => clearTimeout(desistir), () => clearTimeout(this.limiteP2P));
-		this.pararDesistencia = () => clearTimeout(desistir);
+		const contarTempo = () => {
+			const desistir = setTimeout(() => this.recomecar(), LIMITE_TOTAL_MS);
+			this.limiteP2P = setTimeout(() => this.usarRelay(), LIMITE_P2P_MS);
+			this.limpezas.push(() => clearTimeout(desistir), () => clearTimeout(this.limiteP2P));
+			this.pararDesistencia = () => clearTimeout(desistir);
+		};
+		// Quem chama um contato espera o tempo que for; o relógio só começa quando ele atende.
+		if (this.contato && !this.atendendo) this.aoAtender = contarTempo;
+		else contarTempo();
 
 		onDisconnect(this.salaRef).remove().catch(() => {});
 
@@ -273,6 +351,8 @@ class Busca {
 
 	async tratarSinal({ t, d, privado }) {
 		if (t === 'chave') {
+			if (this.aoAtender) this.aoAtender();
+			this.aoAtender = null;
 			await this.derivarChave(d);
 			if (this.privado || privado) this.usarRelay();
 			else await this.iniciarP2P();
@@ -423,6 +503,11 @@ class Busca {
 
 	recomecar() {
 		if (!this.viva || atual !== this) return;
+		if (this.contato) { // nunca troca um contato por um desconhecido
+			this.fechar();
+			this.eventos.aoFalhar(erroCom('contato-nao-atendeu'));
+			return;
+		}
 		if (this.parceiro) vistosRecentemente.set(this.parceiro, Date.now() + EVITAR_REPETIDO_MS);
 		procurar(this.perfil, this.eventos);
 	}
@@ -439,10 +524,11 @@ class Busca {
 	fechar() {
 		if (!this.viva) return;
 		if (this.fase === 'conectado') vistosRecentemente.set(this.parceiro, Date.now() + EVITAR_REPETIDO_MS);
-		const { modo, salaRef, meuLugar } = this;
+		const { modo, salaRef, meuLugar, chamadoRef } = this;
 		this.fase = 'fim';
 		this.limpar();
 		this.fecharPeer();
+		if (chamadoRef && modo !== 'p2p') remove(chamadoRef).catch(() => {});
 		if (salaRef && modo !== 'p2p') remove(salaRef).catch(() => {});
 		else if (!salaRef && meuLugar) remove(meuLugar).catch(() => {});
 	}

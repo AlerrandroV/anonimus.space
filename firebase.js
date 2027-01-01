@@ -1,6 +1,6 @@
 // firebase.js - Configuração única do Firebase, usada pela tela inicial e pelo chat.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-app.js";
-import { initializeAuth, browserLocalPersistence, inMemoryPersistence, signInAnonymously } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-auth.js";
+import { initializeAuth, browserLocalPersistence, inMemoryPersistence, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-auth.js";
 import { getDatabase } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
 
 // Estes valores são públicos por natureza. Quem protege os dados são as regras
@@ -22,7 +22,7 @@ export const db = getDatabase(app);
 
 // A conta anônima fica guardada no navegador: sem isso, abrir outra aba bastaria
 // para escapar de um bloqueio ou de uma suspensão.
-const auth = initializeAuth(app, { persistence: [browserLocalPersistence, inMemoryPersistence] });
+export const auth = initializeAuth(app, { persistence: [browserLocalPersistence, inMemoryPersistence] });
 
 // Login anônimo: não pede nada ao usuário, só dá a ele um uid que as regras conseguem verificar.
 export async function entrar() {
@@ -30,3 +30,5 @@ export async function entrar() {
 	if (!auth.currentUser) await signInAnonymously(auth);
 	return auth.currentUser.uid;
 }
+
+export const aoMudarUsuario = avisar => onAuthStateChanged(auth, usuario => avisar(usuario && usuario.uid));

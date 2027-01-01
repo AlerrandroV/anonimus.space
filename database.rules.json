@@ -8,6 +8,52 @@
       "$uid": { ".read": "auth != null && $uid === auth.uid" }
     },
 
+    // ---------- Contas ----------
+    // O chat mostra o uid ao parceiro, então nada aqui deixa ir do uid ao @:
+    // só o dono lê "contas" e "arrobas", e o perfil público não traz o uid.
+    // "arrobas" é o registro de quem é dono de cada nome. Criar a conta exige Google.
+    "arrobas": {
+      "$nome": {
+        ".read": "auth != null && data.val() === auth.uid",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && ((!data.exists() && newData.val() === auth.uid && newData.parent().parent().child('contas').child(auth.uid).child('arroba').val() === $nome && !root.child('banidos').child(auth.uid).exists() && (auth.token.firebase.sign_in_provider === 'google.com' || root.child('contas').child(auth.uid).exists())) || (data.val() === auth.uid && !newData.exists() && newData.parent().parent().child('contas').child(auth.uid).child('arroba').val() !== $nome && !newData.parent().parent().child('perfis').child($nome).exists()))",
+        ".validate": "$nome.matches(/^[a-z0-9_]{3,20}$/) && !$nome.matches(/^(admin|administrador|administracao|anonimus|anonimus_space|suporte|moderador|moderacao|oficial)$/)"
+      }
+    },
+    "contas": {
+      "$uid": {
+        ".read": "auth != null && $uid === auth.uid",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && $uid === auth.uid && (!data.child('arroba').exists() || newData.child('arroba').val() === data.child('arroba').val() || !newData.parent().parent().child('arrobas').child(data.child('arroba').val()).exists())",
+        "arroba": { ".validate": "newData.isString() && newData.parent().parent().parent().child('arrobas').child(newData.val()).val() === $uid" },
+        "$outro": { ".validate": false }
+      }
+    },
+    // Público para quem está no app, mas só para quem sabe o nome: não dá para listar.
+    // Um perfil removido por administrador vira { bloqueado: true }, e o dono não mexe mais nele.
+    "perfis": {
+      "$nome": {
+        ".read": "auth != null",
+        ".write": "(auth != null && root.child('admins').child(auth.uid).val() === true && (!newData.exists() || newData.child('bloqueado').val() === true)) || (auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && !data.child('bloqueado').exists() && !newData.child('bloqueado').exists() && ((newData.exists() && newData.parent().parent().child('arrobas').child($nome).val() === auth.uid) || (!newData.exists() && root.child('arrobas').child($nome).val() === auth.uid)))",
+        ".validate": "newData.hasChildren(['nome', 'ts']) || (newData.child('bloqueado').val() === true && !newData.hasChildren(['nome']) && !newData.hasChildren(['bio']) && !newData.hasChildren(['foto']))",
+        "nome": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+        "bio": { ".validate": "newData.isString() && newData.val().length <= 160" },
+        "foto": { ".validate": "newData.isString() && newData.val().length <= 120000 && newData.val().beginsWith('data:image/jpeg;base64,')" },
+        "login": { ".validate": "newData.isString() && newData.val().matches(/^[a-f0-9]{32}$/)" },
+        "ts": { ".validate": "newData.val() === now" },
+        "bloqueado": { ".validate": "newData.val() === true" },
+        "$outro": { ".validate": false }
+      }
+    },
+    "denuncias_perfis": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$nome": {
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() === true && !newData.exists()",
+        "$quem": {
+          ".write": "auth != null && $quem === auth.uid && !data.exists() && newData.exists() && root.child('perfis').child($nome).child('nome').exists()",
+          ".validate": "newData.val() === now"
+        }
+      }
+    },
+
     "usuarios_online": {
       ".read": "auth != null",
       "$uid": {
@@ -22,7 +68,7 @@
       ".read": "auth != null",
       ".indexOn": ["ts"],
       "$uid": {
-        ".write": "auth != null && $uid === auth.uid && (!newData.exists() || (!data.exists() && !newData.child('match').exists() && !root.child('banidos').child(auth.uid).exists() && !(root.child('contagem').child(auth.uid).exists() && root.child('contagem').child(auth.uid).child('n').val() >= 5 && root.child('contagem').child(auth.uid).child('ts').val() > now - 86400000)))",
+        ".write": "auth != null && $uid === auth.uid && (!newData.exists() || (!data.exists() && !newData.child('match').exists() && !root.child('banidos').child(auth.uid).exists() && !((root.child('contagem').child(auth.uid).exists() && root.child('contagem').child(auth.uid).child('n').val() >= 5 && root.child('contagem').child(auth.uid).child('ts').val() > now - 86400000) || (root.child('contagem').child(auth.uid).child('menor').isNumber() && root.child('contagem').child(auth.uid).child('menor').val() > now - 86400000))))",
         ".validate": "newData.hasChildren(['genero', 'interesse', 'ts'])",
         "genero": { ".validate": "newData.isString() && newData.val().matches(/^(masculino|feminino|neutro)$/)" },
         "interesse": { ".validate": "newData.isString() && newData.val().matches(/^(masculino|feminino|neutro)$/)" },
@@ -32,7 +78,7 @@
         // lugar na mesma operação. É isto que impede dois matches com a mesma pessoa.
         // Bloqueio de qualquer lado impede o par, e o encontro precisa ficar registrado.
         "match": {
-          ".write": "auth != null && $uid !== auth.uid && !root.child('banidos').child($uid).exists() && !root.child('banidos').child(auth.uid).exists() && data.parent().exists() && !data.exists() && newData.child('uid').val() === auth.uid && root.child('fila').child(auth.uid).exists() && !root.child('fila').child(auth.uid).child('match').exists() && !newData.parent().parent().child(auth.uid).exists() && !root.child('bloqueios').child($uid).child(auth.uid).exists() && !root.child('bloqueios').child(auth.uid).child($uid).exists() && newData.parent().parent().parent().child('encontros').child(auth.uid).child($uid).val() === now && newData.parent().parent().parent().child('encontros').child($uid).child(auth.uid).val() === now",
+          ".write": "auth != null && $uid !== auth.uid && !root.child('banidos').child($uid).exists() && !root.child('banidos').child(auth.uid).exists() && !((root.child('contagem').child($uid).exists() && root.child('contagem').child($uid).child('n').val() >= 5 && root.child('contagem').child($uid).child('ts').val() > now - 86400000) || (root.child('contagem').child($uid).child('menor').isNumber() && root.child('contagem').child($uid).child('menor').val() > now - 86400000)) && !((root.child('contagem').child(auth.uid).exists() && root.child('contagem').child(auth.uid).child('n').val() >= 5 && root.child('contagem').child(auth.uid).child('ts').val() > now - 86400000) || (root.child('contagem').child(auth.uid).child('menor').isNumber() && root.child('contagem').child(auth.uid).child('menor').val() > now - 86400000)) && data.parent().exists() && !data.exists() && newData.child('uid').val() === auth.uid && root.child('fila').child(auth.uid).exists() && !root.child('fila').child(auth.uid).child('match').exists() && !newData.parent().parent().child(auth.uid).exists() && !root.child('bloqueios').child($uid).child(auth.uid).exists() && !root.child('bloqueios').child(auth.uid).child($uid).exists() && newData.parent().parent().parent().child('encontros').child(auth.uid).child($uid).val() === now && newData.parent().parent().parent().child('encontros').child($uid).child(auth.uid).val() === now",
           ".validate": "newData.hasChildren(['uid', 'sala'])",
           "uid": { ".validate": "newData.isString()" },
           "sala": { ".validate": "newData.isString() && newData.parent().parent().parent().parent().child('salas').child(newData.val()).child('membros').hasChildren([auth.uid, $uid])" },
@@ -42,12 +88,56 @@
       }
     },
 
-    // Quem já conversou com quem. Só nasce junto com um match; é o que dá direito a denunciar.
+    // Quem já conversou com quem. Nasce junto com um match, ou entre contatos; é o que dá direito a denunciar.
     "encontros": {
       "$eu": {
         ".read": "auth != null && $eu === auth.uid",
         "$outro": {
-          ".write": "auth != null && (($eu === auth.uid && !newData.exists()) || (newData.val() === now && (($eu === auth.uid && !root.child('fila').child($outro).child('match').exists() && newData.parent().parent().parent().child('fila').child($outro).child('match').child('uid').val() === auth.uid) || ($outro === auth.uid && !root.child('fila').child($eu).child('match').exists() && newData.parent().parent().parent().child('fila').child($eu).child('match').child('uid').val() === auth.uid))))"
+          ".write": "auth != null && (($eu === auth.uid && !newData.exists()) || (newData.val() === now && ((($eu === auth.uid || $outro === auth.uid) && root.child('contatos').child($eu).child($outro).exists() && root.child('contatos').child($outro).child($eu).exists()) || ($eu === auth.uid && !root.child('fila').child($outro).child('match').exists() && newData.parent().parent().parent().child('fila').child($outro).child('match').child('uid').val() === auth.uid) || ($outro === auth.uid && !root.child('fila').child($eu).child('match').exists() && newData.parent().parent().parent().child('fila').child($eu).child('match').child('uid').val() === auth.uid))))"
+        }
+      }
+    },
+
+    // ---------- Contatos ----------
+    // Um pede, e só se o outro aceitar os dois viram contatos, numa operação só.
+    // O cartão (nome e foto do chat) é sempre escrito por quem aparece nele.
+    "pedidos": {
+      "$para": {
+        ".read": "auth != null && $para === auth.uid",
+        "$de": {
+          ".write": "auth != null && ((!newData.exists() && ($para === auth.uid || $de === auth.uid)) || (newData.exists() && $de === auth.uid && $para !== auth.uid && root.child('encontros').child(auth.uid).child($para).val() > now - 86400000 && !root.child('bloqueios').child($para).child(auth.uid).exists() && !root.child('bloqueios').child(auth.uid).child($para).exists()))",
+          ".validate": "newData.hasChildren(['nome', 'ts'])",
+          "nome": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+          "foto": { ".validate": "newData.isString() && newData.val().length <= 60000 && newData.val().beginsWith('data:image/jpeg;base64,')" },
+          "ts": { ".validate": "newData.val() === now" },
+          "$resto": { ".validate": false }
+        }
+      }
+    },
+    "contatos": {
+      "$dono": {
+        ".read": "auth != null && $dono === auth.uid",
+        "$outro": {
+          ".write": "auth != null && ((!newData.exists() && ($dono === auth.uid || $outro === auth.uid)) || (newData.exists() && newData.parent().parent().child($outro).child($dono).exists() && (($dono === auth.uid && root.child('pedidos').child($dono).child($outro).exists()) || ($outro === auth.uid && root.child('pedidos').child($outro).child($dono).exists()))))",
+          ".validate": "newData.hasChildren(['nome', 'ts'])",
+          "nome": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+          "foto": { ".validate": "newData.isString() && newData.val().length <= 60000 && newData.val().beginsWith('data:image/jpeg;base64,')" },
+          "ts": { ".validate": "newData.val() === now" },
+          "$resto": { ".validate": false }
+        }
+      }
+    },
+    // Convite para conversar agora. Some quando quem chamou fecha a página.
+    "chamados": {
+      "$para": {
+        ".read": "auth != null && $para === auth.uid",
+        "$de": {
+          ".read": "auth != null && $de === auth.uid",
+          ".write": "auth != null && ((!newData.exists() && ($para === auth.uid || $de === auth.uid)) || (newData.exists() && $de === auth.uid && root.child('contatos').child($para).child(auth.uid).exists() && root.child('contatos').child(auth.uid).child($para).exists() && !root.child('banidos').child(auth.uid).exists() && !((root.child('contagem').child(auth.uid).exists() && root.child('contagem').child(auth.uid).child('n').val() >= 5 && root.child('contagem').child(auth.uid).child('ts').val() > now - 86400000) || (root.child('contagem').child(auth.uid).child('menor').isNumber() && root.child('contagem').child(auth.uid).child('menor').val() > now - 86400000))))",
+          ".validate": "newData.hasChildren(['sala', 'ts'])",
+          "sala": { ".validate": "newData.isString() && newData.parent().parent().parent().parent().child('salas').child(newData.val()).child('membros').hasChildren([$para, $de])" },
+          "ts": { ".validate": "newData.val() === now" },
+          "$resto": { ".validate": false }
         }
       }
     },
@@ -92,14 +182,25 @@
       }
     },
 
+    // Última vez que a pessoa causou uma suspensão imediata: só vale uma a cada 24 h,
+    // para ninguém sair suspendendo todo mundo.
+    "alertas": {
+      "$uid": {
+        ".read": "auth != null && $uid === auth.uid",
+        ".write": "auth != null && $uid === auth.uid && newData.val() === now && !(data.isNumber() && data.val() > now - 86400000)"
+      }
+    },
+
     // Sobe exatamente 1 por denúncia nova. O próprio denunciado pode ver, para saber da suspensão.
+    // "menor" guarda quando uma denúncia de "Envolve menor" suspendeu a pessoa na hora.
     "contagem": {
       ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
       "$alvo": {
         ".read": "auth != null && $alvo === auth.uid",
-        ".write": "(auth != null && root.child('admins').child(auth.uid).val() === true && !newData.exists()) || (auth != null && newData.exists() && !root.child('denuncias').child($alvo).child(auth.uid).exists() && newData.parent().parent().child('denuncias').child($alvo).child(auth.uid).exists() && ((!data.exists() && newData.child('n').val() === 1) || newData.child('n').val() === data.child('n').val() + 1))",
+        ".write": "(auth != null && root.child('admins').child(auth.uid).val() === true && !newData.exists()) || (auth != null && newData.exists() && !root.child('denuncias').child($alvo).child(auth.uid).exists() && newData.parent().parent().child('denuncias').child($alvo).child(auth.uid).exists() && ((!data.exists() && newData.child('n').val() === 1) || newData.child('n').val() === data.child('n').val() + 1) && (newData.child('menor').val() === data.child('menor').val() || (newData.child('menor').val() === now && newData.parent().parent().child('denuncias').child($alvo).child(auth.uid).child('motivo').val() === 'menor' && newData.parent().parent().child('alertas').child(auth.uid).val() === now && !(root.child('alertas').child(auth.uid).isNumber() && root.child('alertas').child(auth.uid).val() > now - 86400000) && !(root.child('contagem').child(auth.uid).child('menor').isNumber() && root.child('contagem').child(auth.uid).child('menor').val() > now - 86400000))))",
         ".validate": "newData.hasChildren(['n', 'ts'])",
         "n": { ".validate": "newData.isNumber()" },
+        "menor": { ".validate": "newData.isNumber()" },
         "ts": { ".validate": "newData.val() === now" },
         "$outro": { ".validate": false }
       }
@@ -121,9 +222,10 @@
         ".read": "auth != null && data.child('membros').child(auth.uid).exists()",
         ".write": "auth != null && !newData.exists() && data.child('membros').child(auth.uid).exists()",
         "membros": {
-          ".write": "auth != null && !data.parent().exists() && newData.child(auth.uid).exists() && root.child('fila').child(auth.uid).exists()",
+          ".write": "auth != null && !data.parent().exists() && newData.child(auth.uid).exists() && (root.child('fila').child(auth.uid).exists() || (newData.parent().child('chamado').isString() && newData.parent().parent().parent().child('chamados').child(newData.parent().child('chamado').val()).child(auth.uid).child('sala').val() === $sala))",
           "$membro": { ".validate": "newData.val() === true" }
         },
+        "chamado": { ".write": "auth != null && !data.parent().exists() && newData.parent().child('membros').child(auth.uid).exists()", ".validate": "newData.isString()" },
         "sinais": {
           "$de": {
             "$msg": {

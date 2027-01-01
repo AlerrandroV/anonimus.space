@@ -43,3 +43,6 @@ main { padding-bottom: 40px; }
 #mensagens .nota { align-self: center; color: var(--texto-suave); }
 #mensagens :is(img, video) { display: block; max-width: 100%; max-height: 60dvh; border-radius: 12px; }
 #mensagens audio { width: 240px; max-width: 100%; }
+.perfil-denunciado { display: grid; justify-items: start; gap: 8px; margin-bottom: 12px; overflow-wrap: anywhere; }
+.perfil-denunciado img { max-width: 200px; border-radius: 12px; }
+@media (max-width: 420px) { .abas button { font-size: .875rem; padding: 0 4px; } }

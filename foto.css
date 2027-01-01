@@ -1,0 +1,66 @@
+/* foto.css - Foto de perfil, corte e editor de avatar */
+.foto { position: relative; flex-shrink: 0; }
+.foto-botao {
+	display: grid;
+	place-items: center;
+	width: 80px;
+	height: 80px;
+	border: 0;
+	border-radius: 50%;
+	border-bottom-left-radius: 12%;
+	background: var(--bloco-2) center / cover;
+	color: var(--voce-texto);
+	transition: background-color var(--rapido);
+}
+.foto-botao:hover { background-color: var(--linha); }
+.foto-botao.has-image .icone { display: none; }
+.foto-remover {
+	position: absolute;
+	top: -14px;
+	right: -14px;
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	border: 0;
+	background: none;
+}
+.foto-remover .icone {
+	padding: 4px;
+	border-radius: 50%;
+	background: var(--texto);
+	color: var(--fundo);
+	stroke-width: 3;
+}
+
+/* ---------- Corte da foto ---------- */
+.corte { height: min(376px, calc(100vw - 80px), 50dvh); margin-top: 16px; border-radius: var(--raio); overflow: hidden; background: #14090d; }
+.corte img { display: block; max-width: 100%; }
+
+/* ---------- Editor de avatar ---------- */
+.editor { width: min(520px, calc(100vw - 16px)); max-width: none; height: min(760px, calc(100dvh - 16px)); max-height: none; padding: 0; overflow: hidden; }
+.editor[open] { display: flex; flex-direction: column; }
+.editor-topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; }
+.editor-previa { width: clamp(104px, 21dvh, 168px); aspect-ratio: 1; overflow: hidden; border-radius: 50%; border-bottom-left-radius: 12%; }
+.editor-previa svg, .editor-opcoes svg { display: block; width: 100%; height: 100%; }
+.editor-topo-texto { display: grid; justify-items: start; gap: 12px; flex: 1; }
+.editor-topo-texto .botao { min-height: 44px; padding: 0 18px; }
+.editor-abas { display: flex; gap: 4px; flex-shrink: 0; padding: 4px 16px; overflow-x: auto; scrollbar-width: thin; }
+.editor-abas button { flex-shrink: 0; min-height: 44px; padding: 0 14px; border: 0; border-radius: 14px; background: none; }
+.editor-abas button:hover { background: var(--bloco-2); }
+.editor-abas button[aria-pressed="true"] { background: var(--voce); color: var(--sobre-cor); font-weight: 700; }
+.editor-corpo { flex: 1; min-height: 0; padding: 12px 20px; overflow-y: auto; }
+.editor-opcoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+.editor-opcoes button { aspect-ratio: 1; padding: 0; overflow: hidden; border: 3px solid transparent; border-radius: 18px; background: none; }
+.editor-opcoes button[aria-pressed="true"] { border-color: var(--outro); }
+.editor-cores { display: grid; gap: 12px; margin-bottom: 16px; }
+.editor-cores label { display: grid; gap: 4px; font-size: .9375rem; font-weight: 700; }
+.editor-cores .igual { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.editor-cores .igual input { width: 22px; height: 22px; margin: 0; accent-color: var(--outro); }
+.editor-cores input[type="range"] { appearance: none; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; }
+.editor-cores input::-webkit-slider-runnable-track { height: 20px; border-radius: 10px; background: var(--degrade); box-shadow: inset 0 0 0 1px var(--borda); }
+.editor-cores input::-moz-range-track { height: 20px; border-radius: 10px; background: var(--degrade); box-shadow: inset 0 0 0 1px var(--borda); }
+.editor-cores input::-webkit-slider-thumb { appearance: none; width: 32px; height: 32px; margin-top: -6px; border: 4px solid #fff; border-radius: 50%; background: var(--atual); box-shadow: 0 0 0 1.5px #2e0a16; }
+.editor-cores input::-moz-range-thumb { width: 24px; height: 24px; border: 4px solid #fff; border-radius: 50%; background: var(--atual); box-shadow: 0 0 0 1.5px #2e0a16; }
+.editor .dialogo-acoes { margin: 0; padding: 12px 20px 20px; }

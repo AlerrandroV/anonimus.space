@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<meta name="theme-color" content="#14090d">
+	<title>Perfil e configurações | Anonimus.space</title>
+	<script src="tema.js"></script>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
+	<link rel="stylesheet" href="base.css">
+	<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
+	<link rel="stylesheet" href="formulario.css">
+	<link rel="stylesheet" href="foto.css">
+	<link rel="stylesheet" href="config.css">
+	<script defer src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+</head>
+<body>
+	<header class="topo">
+		<a href="index.html" class="botao-icone" aria-label="Voltar"><svg class="icone" aria-hidden="true"><use href="icones.svg#arrow-left"/></svg></a>
+		<h1>Perfil e configurações</h1>
+	</header>
+
+	<main>
+		<p id="carregando" role="status">Carregando sua conta…</p>
+
+		<section id="visitante" class="bloco" hidden>
+			<h2>Tenha um @ só seu</h2>
+			<p>Entre para criar um perfil com foto e biografia. Para conversar, não precisa de conta.</p>
+			<button type="button" id="btn-google" class="botao botao-google">
+				<svg viewBox="0 0 48 48" width="22" height="22" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+				Entrar com Google
+			</button>
+			<p id="erro-google" class="erro" role="alert"></p>
+			<details>
+				<summary>Já tenho @ e senha</summary>
+				<form id="form-entrar" class="campos">
+					<div class="campo"><label for="entrar-arroba">Seu @</label>
+						<input type="text" id="entrar-arroba" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="21" required></div>
+					<div class="campo"><label for="entrar-senha">Senha</label>
+						<div class="com-botao"><input type="password" id="entrar-senha" autocomplete="current-password" required>
+						<button type="button" class="ver-senha" data-ver="entrar-senha" aria-pressed="false">Mostrar</button></div></div>
+					<p id="erro-entrar" class="erro" role="alert"></p>
+					<button class="botao">Entrar</button>
+					<p class="nota">Esqueceu a senha? Entre com o Google e crie outra.</p>
+				</form>
+			</details>
+		</section>
+
+		<section id="removido" class="bloco" hidden>
+			<h2>Perfil removido</h2>
+			<p>Seu perfil foi removido por um administrador e não pode ser editado.</p>
+		</section>
+
+		<section id="perfil" class="bloco" hidden>
+			<h2 id="perfil-titulo">Seu perfil</h2>
+			<p>Quem souber seu @ vê este perfil. No chat, ninguém vê seu @.</p>
+			<form id="form-perfil" class="campos" novalidate>
+				<div class="perfil-foto">
+					<div class="foto">
+						<button type="button" id="btn-foto" class="foto-botao"><svg class="icone" aria-hidden="true"><use href="icones.svg#camera"/></svg></button>
+						<button type="button" id="btn-remover-foto" class="foto-remover" aria-label="Remover foto" hidden><svg class="icone" aria-hidden="true"><use href="icones.svg#x"/></svg></button>
+						<input type="file" id="entrada-foto" accept="image/*" hidden>
+					</div>
+					<button type="button" id="btn-avatar" class="botao botao-suave">Criar meu avatar</button>
+				</div>
+				<div class="campo"><label for="arroba">Seu @</label>
+					<input type="text" id="arroba" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="21" aria-describedby="arroba-ajuda">
+					<p id="arroba-ajuda" class="ajuda" role="status">De 3 a 20 letras sem acento, números ou _</p></div>
+				<div class="campo"><label for="nome">Nome</label>
+					<input type="text" id="nome" maxlength="40" autocomplete="off"></div>
+				<div class="campo"><label for="bio">Biografia</label>
+					<textarea id="bio" maxlength="160" rows="3" aria-describedby="bio-conta"></textarea>
+					<p id="bio-conta" class="ajuda"></p></div>
+				<p id="erro-perfil" class="erro" role="alert"></p>
+				<button class="botao" id="btn-salvar">Salvar perfil</button>
+				<a id="ver-perfil" class="botao botao-suave" hidden>Ver meu perfil</a>
+			</form>
+		</section>
+
+		<section id="senha" class="bloco" hidden>
+			<h2>Entrar com @ e senha</h2>
+			<p id="senha-texto"></p>
+			<form id="form-senha" class="campos">
+				<div class="campo"><label for="nova-senha">Nova senha</label>
+					<div class="com-botao"><input type="password" id="nova-senha" autocomplete="new-password" minlength="8" aria-describedby="senha-ajuda" required>
+						<button type="button" class="ver-senha" data-ver="nova-senha" aria-pressed="false">Mostrar</button></div></div>
+				<p id="senha-ajuda" class="ajuda">Pelo menos 8 caracteres</p>
+				<p id="erro-senha" class="erro" role="alert"></p>
+				<button class="botao botao-suave">Salvar senha</button>
+			</form>
+		</section>
+
+		<section class="bloco">
+			<h2>Aparência</h2>
+			<fieldset class="escolha"><legend>Tema</legend>
+				<div class="opcoes">
+					<label><input type="radio" name="tema" value="light"><span>Claro</span></label>
+					<label><input type="radio" name="tema" value="dark"><span>Escuro</span></label>
+					<label><input type="radio" name="tema" value="sistema"><span>Do aparelho</span></label>
+				</div></fieldset>
+			<fieldset class="escolha"><legend>Tamanho da letra</legend>
+				<div class="opcoes">
+					<label><input type="radio" name="texto" value="100"><span>Normal</span></label>
+					<label><input type="radio" name="texto" value="112"><span>Grande</span></label>
+					<label><input type="radio" name="texto" value="125"><span>Maior</span></label>
+				</div></fieldset>
+		</section>
+
+		<section class="bloco">
+			<h2>Conversas</h2>
+			<label class="linha"><span><strong>Ocultar meu IP por padrão</strong>
+				<small>Dá para mudar antes de cada conversa, na tela inicial.</small></span>
+				<input type="checkbox" role="switch" id="privado-padrao"></label>
+		</section>
+
+		<section id="sessao" class="bloco" hidden>
+			<h2>Conta</h2>
+			<p id="sessao-email"></p>
+			<button type="button" id="btn-sair" class="botao botao-suave">Sair da conta</button>
+			<button type="button" id="btn-apagar" class="botao botao-perigo">Apagar minha conta</button>
+			<p id="erro-sessao" class="erro" role="alert"></p>
+		</section>
+	</main>
+
+	<p id="aviso" class="aviso" role="status" hidden></p>
+
+	<dialog id="confirmar-apagar" class="dialogo" aria-labelledby="apagar-titulo">
+		<h2 id="apagar-titulo">Apagar sua conta?</h2>
+		<p>Seu perfil e seus contatos somem, e seu @ fica livre para outra pessoa. Não dá para desfazer. Denúncias já feitas continuam guardadas.</p>
+		<form method="dialog" class="dialogo-acoes">
+			<button class="botao botao-suave" value="">Cancelar</button>
+			<button class="botao botao-perigo" value="sim">Apagar conta</button>
+		</form>
+	</dialog>
+
+	<script type="module" src="config.js"></script>
+</body>
+</html>

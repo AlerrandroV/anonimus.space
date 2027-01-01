@@ -1,7 +1,7 @@
 // admin.js - Painel de denúncias. Quem manda são as regras do banco: sem
 // admins/<uid> = true, esta página não consegue ler nem mudar nada.
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-app.js";
-import { initializeAuth, browserSessionPersistence, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-auth.js";
+import { initializeAuth, browserSessionPersistence, signInWithEmailAndPassword, signOut, onAuthStateChanged, signInWithPopup, GoogleAuthProvider, browserPopupRedirectResolver } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-auth.js";
 import { getDatabase, ref, get, update, onValue } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
 import { firebaseConfig } from "./firebase.js";
 
@@ -15,7 +15,7 @@ const LIMITE_SUSPENSAO = 5; // os mesmos valores de database.rules.json
 const UM_DIA_MS = 86400000;
 
 const $ = id => document.getElementById(id);
-const dados = { denuncias: null, contagem: null, banidos: null };
+const dados = { denuncias: null, contagem: null, banidos: null, denuncias_perfis: null };
 let aba = 'pendentes';
 let ouvintes = [];
 
@@ -76,6 +76,16 @@ $('login').addEventListener('submit', async e => {
 	}
 });
 
+$('entrar-google').addEventListener('click', async () => {
+	$('erro-login').textContent = '';
+	try {
+		await signInWithPopup(auth, new GoogleAuthProvider(), browserPopupRedirectResolver);
+	} catch (erro) {
+		console.error(erro);
+		if (!/popup-closed|cancelled-popup/.test(erro.code)) $('erro-login').textContent = 'Não deu para entrar com o Google.';
+	}
+});
+
 $('sair').addEventListener('click', () => signOut(auth));
 $('copiar').addEventListener('click', async () => {
 	await navigator.clipboard.writeText($('meu-codigo').textContent);
@@ -97,27 +107,28 @@ function desenhar() {
 
 	const pessoas = [...new Set([...Object.keys(dados.denuncias), ...Object.keys(dados.banidos)])].map(uid => {
 		const denuncias = Object.entries(dados.denuncias[uid] || {}).map(([quem, d]) => ({ quem, ...d })).sort((a, b) => b.ts - a.ts);
-		const { n = 0, ts = 0 } = dados.contagem[uid] || {};
+		const { n = 0, ts = 0, menor: alerta = 0 } = dados.contagem[uid] || {};
+		const fim = Math.max(n >= LIMITE_SUSPENSAO ? ts : 0, alerta) + UM_DIA_MS;
 		return {
 			uid, denuncias,
 			banido: !!dados.banidos[uid],
 			menor: denuncias.filter(d => d.motivo === 'menor').length,
-			suspensoAte: n >= LIMITE_SUSPENSAO && ts + UM_DIA_MS > Date.now() ? ts + UM_DIA_MS : 0
+			suspensoAte: fim > Date.now() ? fim : 0
 		};
 	});
 	// Primeiro o que envolve menor, depois quem tem mais denúncias, depois as mais recentes.
 	pessoas.sort((a, b) => b.menor - a.menor || b.denuncias.length - a.denuncias.length || (b.denuncias[0]?.ts || 0) - (a.denuncias[0]?.ts || 0));
 
-	const grupos = { pendentes: pessoas.filter(p => !p.banido), banidos: pessoas.filter(p => p.banido) };
+	const grupos = { pendentes: pessoas.filter(p => !p.banido), banidos: pessoas.filter(p => p.banido), perfis: Object.entries(dados.denuncias_perfis) };
 	document.querySelectorAll('[data-aba]').forEach(botao => {
 		botao.setAttribute('aria-pressed', botao.dataset.aba === aba);
 		botao.querySelector('span').textContent = `(${grupos[botao.dataset.aba].length})`;
 	});
 
 	const abertos = new Set([...document.querySelectorAll('#lista details[open]')].map(d => d.dataset.uid));
-	$('lista').replaceChildren(...grupos[aba].map(p => cartao(p, feitas, abertos.has(p.uid))));
+	$('lista').replaceChildren(...grupos[aba].map(p => aba === 'perfis' ? cartaoPerfil(p) : cartao(p, feitas, abertos.has(p.uid))));
 	$('vazio').hidden = grupos[aba].length > 0;
-	$('vazio').textContent = aba === 'pendentes' ? 'Nenhuma denúncia para analisar.' : 'Ninguém foi banido.';
+	$('vazio').textContent = { pendentes: 'Nenhuma denúncia para analisar.', banidos: 'Ninguém foi banido.', perfis: 'Nenhum perfil denunciado.' }[aba];
 }
 
 function el(tag, classe, ...filhos) {
@@ -177,6 +188,27 @@ function cartao({ uid, denuncias, banido, menor, suspensoAte }, feitas, aberto) 
 	}
 	li.append(acoes);
 	return li;
+}
+
+function cartaoPerfil([arroba, denuncias]) {
+	const texto = el('div', 'perfil-denunciado', 'Carregando…');
+	const acoes = el('div', 'acoes');
+	const acao = (rotulo, classe, ...confirmacao) => {
+		const b = el('button', classe, rotulo);
+		b.type = 'button';
+		b.addEventListener('click', () => confirmar(...confirmacao, rotulo));
+		acoes.append(b);
+	};
+	acao('Remover perfil', 'botao', { [`perfis/${arroba}`]: { bloqueado: true }, [`denuncias_perfis/${arroba}`]: null }, `Remover o perfil @${arroba}?`, 'Nome, foto e biografia são apagados, e o dono não consegue refazer este perfil.');
+	acao('Manter', 'botao botao-suave', { [`denuncias_perfis/${arroba}`]: null }, `Manter o perfil @${arroba}?`, 'O perfil continua no ar, e as denúncias dele são apagadas.');
+	get(ref(db, `perfis/${arroba}`)).then(snap => {
+		const p = snap.val();
+		if (!p || p.bloqueado) return texto.replaceChildren('Este perfil não existe mais.');
+		texto.replaceChildren(el('p', 'motivos', String(p.nome)), el('p', '', String(p.bio || 'Sem biografia.')));
+		const midia = lerMidia({ mime: 'image/jpeg', base64: String(p.foto || '').split(',')[1] }).midia;
+		if (midia) texto.append(botaoMidia(midia));
+	}).catch(falhou);
+	return el('li', 'pessoa', el('div', 'pessoa-topo', el('h2', '', `@${arroba}`), el('span', 'selo', plural(Object.keys(denuncias).length, 'denúncia', 'denúncias'))), texto, acoes);
 }
 
 document.querySelectorAll('[data-aba]').forEach(botao => botao.addEventListener('click', () => {
