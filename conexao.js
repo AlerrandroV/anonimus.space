@@ -63,11 +63,25 @@ export async function bloquear(motivo = null, copiaPronta = null) {
 	if (motivo) {
 		mudancas[`denuncias/${alvo}/${eu}`] = { motivo, ts: serverTimestamp(), ...(copia && { copia: true }) };
 		if (copia) mudancas[`conversas/${alvo}/${eu}`] = copia;
-		mudancas[`contagem/${alvo}`] = { n: increment(1), ts: serverTimestamp() };
+		mudancas[`contagem/${alvo}/n`] = increment(1);
+		mudancas[`contagem/${alvo}/ts`] = serverTimestamp();
+		if (motivo === 'menor' && await podeSuspenderNaHora(eu)) {
+			mudancas[`contagem/${alvo}/menor`] = serverTimestamp();
+			mudancas[`alertas/${eu}`] = serverTimestamp();
+		}
 	}
 	await comLimite(update(ref(db), mudancas), copia ? 60000 : 10000);
 	if (ultimoParceiro === alvo) ultimoParceiro = null;
 	if (!atual) goOffline(db);
+}
+
+// "Envolve menor" suspende já na primeira denúncia, mas cada pessoa só causa isso uma vez
+// por dia, e não enquanto estiver suspensa pelo mesmo motivo. As regras do banco exigem igual.
+async function podeSuspenderNaHora(eu) {
+	const ler = caminho => get(ref(db, caminho)).then(s => s.val() || 0);
+	const limite = Date.now() - UM_DIA_MS;
+	const [alerta, suspensao] = await comLimite(Promise.all([ler(`alertas/${eu}`), ler(`contagem/${eu}/menor`)]), 10000);
+	return alerta < limite && suspensao < limite;
 }
 
 // Um chat por navegador: duas abas teriam a mesma conta e brigariam pelo lugar na fila.
@@ -161,7 +175,7 @@ class Busca {
 	async suspenso() {
 		const ler = async caminho => (await get(ref(db, `${caminho}/${this.uid}`))).val();
 		const [banido, contagem] = await Promise.all([ler('banidos'), ler('contagem')]).catch(() => []);
-		return !!banido || (!!contagem && contagem.n >= 5 && contagem.ts > Date.now() - UM_DIA_MS);
+		return !!banido || (!!contagem && ((contagem.n >= 5 && contagem.ts > Date.now() - UM_DIA_MS) || contagem.menor > Date.now() - UM_DIA_MS));
 	}
 
 	// Passado o prazo de denúncia, o registro não serve para mais nada.

@@ -29,6 +29,12 @@ body {
 	text-wrap: balance;
 }
 #online { margin-top: 12px; }
+.agenda { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 16px; }
+.agenda p { line-height: 1.4; text-wrap: balance; }
+.agenda strong, .agenda span { display: block; text-wrap: balance; }
+.agenda span { font-size: .9375rem; }
+.agenda .botao { flex-shrink: 0; min-height: 44px; padding: 0 18px; background: var(--sobre-cor); color: #be123c; }
+.agenda .botao:hover { background: #ffe4e6; }
 
 .capa-encontro { display: none; }
 .capa-encontro i:first-child { background: var(--sobre-cor); }
@@ -226,6 +232,7 @@ main { flex: 1; display: flex; }
 	.capa-texto { margin-top: clamp(32px, 9vh, 96px); }
 	.capa h1 { font-size: clamp(2.75rem, 5vw, 4.5rem); }
 	#online { margin-top: 20px; font-size: 1.125rem; }
+	.agenda { justify-content: flex-start; gap: 24px; }
 	.capa-encontro {
 		--tamanho: min(25vw, 42vh);
 		display: flex;

@@ -1,5 +1,6 @@
 // chat.js - Interface do chat. O pareamento e a conexão ficam em conexao.js.
 import { procurar, encerrar, enviar, conectado, bloquear } from "./conexao.js";
+import { mostrarAgenda, ligarConvite, perguntaDaNoite } from "./agenda.js";
 
 const myDataStr = sessionStorage.getItem('anonimus_my_data');
 if (!myDataStr) window.location.href = 'index.html';
@@ -1073,11 +1074,32 @@ function setPartnerUI(partnerInfo) {
 	inicio.className = 'inicio';
 	const titulo = document.createElement('strong');
 	titulo.textContent = `Você encontrou ${nome}`;
-	inicio.append(titulo, 'Mande a primeira mensagem.');
+	inicio.append(titulo, 'Mande a primeira mensagem.', cartaoPergunta());
 	messagesArea.replaceChildren(inicio);
 	registro = [];
 
 	if (matchMedia('(pointer: fine)').matches) chatInput.focus(); // no celular, abriria o teclado
+}
+
+// A mesma pergunta aparece para os dois. O botão só preenche o campo: quem decide enviar é a pessoa.
+function cartaoPergunta() {
+	const cartao = document.createElement('div');
+	cartao.className = 'pergunta';
+	const rotulo = document.createElement('span');
+	rotulo.textContent = 'Pergunta da noite';
+	const pergunta = document.createElement('q');
+	pergunta.textContent = perguntaDaNoite();
+	const usar = document.createElement('button');
+	usar.type = 'button';
+	usar.className = 'botao botao-suave';
+	usar.textContent = 'Usar esta pergunta';
+	usar.addEventListener('click', () => {
+		chatInput.value = pergunta.textContent;
+		chatInput.dispatchEvent(new Event('input'));
+		chatInput.focus();
+	});
+	cartao.append(rotulo, pergunta, usar);
+	return cartao;
 }
 
 // Toda bolha entra por aqui: tira a mensagem de início e rola até o fim.
@@ -1196,6 +1218,9 @@ btnSkip.addEventListener('click', () => {
 	document.getElementById('skipLabel').textContent = 'Confirmar';
 	skipTimer = setTimeout(resetSkipConfirm, 3000);
 });
+mostrarAgenda(document.getElementById('agendaContagem'), document.getElementById('agendaHorario'));
+ligarConvite(document.getElementById('btnConvidar'));
+
 const btnNext = document.getElementById('btnNext');
 btnNext.addEventListener('click', skipPartner);
 

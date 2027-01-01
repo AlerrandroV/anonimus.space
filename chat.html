@@ -40,10 +40,14 @@
 			</button>
 		</header>
 
-		<section class="busca" aria-hidden="true">
-			<div class="encontro"><i></i><i></i></div>
-			<h2>Procurando alguém</h2>
+		<section class="busca">
+			<div class="encontro" aria-hidden="true"><i></i><i></i></div>
+			<h2 aria-hidden="true">Procurando alguém</h2>
 			<p>Assim que alguém compatível aparecer, a conversa abre sozinha.</p>
+			<div class="busca-convite">
+				<p><strong id="agendaContagem"></strong><span id="agendaHorario"></span></p>
+				<button type="button" id="btnConvidar" class="botao botao-suave">Convidar alguém</button>
+			</div>
 		</section>
 
 		<div class="mensagens" id="chatMessagesArea" role="log" aria-label="Mensagens" tabindex="0"></div>

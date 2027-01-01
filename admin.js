@@ -97,12 +97,13 @@ function desenhar() {
 
 	const pessoas = [...new Set([...Object.keys(dados.denuncias), ...Object.keys(dados.banidos)])].map(uid => {
 		const denuncias = Object.entries(dados.denuncias[uid] || {}).map(([quem, d]) => ({ quem, ...d })).sort((a, b) => b.ts - a.ts);
-		const { n = 0, ts = 0 } = dados.contagem[uid] || {};
+		const { n = 0, ts = 0, menor: alerta = 0 } = dados.contagem[uid] || {};
+		const fim = Math.max(n >= LIMITE_SUSPENSAO ? ts : 0, alerta) + UM_DIA_MS;
 		return {
 			uid, denuncias,
 			banido: !!dados.banidos[uid],
 			menor: denuncias.filter(d => d.motivo === 'menor').length,
-			suspensoAte: n >= LIMITE_SUSPENSAO && ts + UM_DIA_MS > Date.now() ? ts + UM_DIA_MS : 0
+			suspensoAte: fim > Date.now() ? fim : 0
 		};
 	});
 	// Primeiro o que envolve menor, depois quem tem mais denúncias, depois as mais recentes.
