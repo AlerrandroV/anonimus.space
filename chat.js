@@ -9,7 +9,7 @@ const eventosDaConexao = {
 	aoProcurar: () => setSearchingUI(),
 	aoConectar: (perfil, modo) => {
 		console.log(`Conectado (${modo === 'p2p' ? 'direto, P2P' : 'relay cifrado'})`);
-		setPartnerUI(perfil, modo);
+		setPartnerUI(perfil);
 	},
 	aoReceber: handleIncomingData,
 	aoDesconectar: () => setEndedUI('Desconectado', 'A outra pessoa saiu da conversa.'),
@@ -1058,9 +1058,9 @@ function setEndedUI(titulo, motivo) {
 	messagesArea.scrollTop = messagesArea.scrollHeight;
 }
 
-function setPartnerUI(partnerInfo, modo) {
+function setPartnerUI(partnerInfo) {
 	const nome = String(partnerInfo.name || 'Anônimo').slice(0, 40);
-	setEstado('conectado', nome, modo === 'p2p' ? 'Conexão direta' : 'IP oculto');
+	setEstado('conectado', nome, '');
 	setGenderIcon(partnerInfo.gender);
 
 	const temFoto = typeof partnerInfo.avatar === 'string' && partnerInfo.avatar.startsWith('data:image');
