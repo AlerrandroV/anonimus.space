@@ -1,5 +1,6 @@
 // lista-contatos.js - Página de contatos: pedidos pendentes, quem está online e o botão de chamar.
-import { ouvir, ouvirOnline, aceitarContato, recusarContato, removerContato, abrirConversa, perfilDoChat, temConta } from './contatos.js';
+import { ouvir, ouvirOnline, aceitarContato, recusarContato, removerContato, abrirConversa, temConta } from './contatos.js';
+import { lerPerfilLocal } from './perfil-local.js';
 import { ficarOnline } from './presenca.js';
 
 const $ = id => document.getElementById(id);
@@ -62,7 +63,7 @@ function desenhar() {
 
 	$('lista-pedidos').replaceChildren(...pedidos.map(([uid, p]) => pessoa(p, el('span', 'situacao', 'Quer manter contato'),
 		botao('Recusar', 'botao botao-suave', () => recusarContato(uid)),
-		botao('Aceitar', 'botao', () => aceitarContato(uid, perfilDoChat())))));
+		botao('Aceitar', 'botao', () => aceitarContato(uid, lerPerfilLocal())))));
 
 	$('lista-contatos').replaceChildren(...contatos.map(([uid, c]) => {
 		const situacao = el('span');
