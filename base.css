@@ -131,13 +131,12 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .dialogo-acoes { display: flex; gap: 12px; margin-top: 24px; }
 .dialogo-acoes .botao { flex: 1; padding: 0 12px; }
 
-/* ---------- Contatos: pedidos pendentes e chamado chegando ---------- */
+/* ---------- Amigos: pendências e mensagem chegando ---------- */
 [data-contatos] { position: relative; }
 .contador { position: absolute; top: 2px; right: 2px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #ffffff; color: #be123c; font-size: .75rem; font-weight: 800; line-height: 20px; text-align: center; }
-.chamada { position: fixed; z-index: 20; top: calc(12px + env(safe-area-inset-top)); left: 50%; display: grid; gap: 12px; width: min(420px, calc(100vw - 24px)); padding: 20px; border-radius: 24px; background: var(--outro-suave); color: var(--texto); box-shadow: 0 8px 32px rgb(20 9 13 / .4); overflow-wrap: anywhere; transform: translateX(-50%); }
-.chamada strong { font-size: 1.125rem; font-weight: 800; }
-.chamada div { display: flex; gap: 8px; }
-.chamada .botao { flex: 1; min-height: 48px; padding: 0 12px; }
+.chegou { position: fixed; z-index: 20; top: calc(12px + env(safe-area-inset-top)); left: 50%; display: grid; width: min(420px, calc(100vw - 24px)); padding: 14px 20px; border-radius: 20px; background: var(--outro-suave); color: var(--texto); box-shadow: 0 8px 32px rgb(20 9 13 / .4); text-decoration: none; transform: translateX(-50%); }
+.chegou strong { font-weight: 800; }
+.chegou :is(strong, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
 	*, *::before, *::after { animation: none !important; transition: none !important; }

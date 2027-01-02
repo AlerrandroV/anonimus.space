@@ -7,6 +7,7 @@ import {
 import { ref, get, set, update, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
 import { auth, db, entrar } from "./firebase.js";
 import { esquecerNomeEFoto } from "./perfil-local.js";
+import { apagarTudo } from "./historico.js";
 
 // O Firebase só aceita senha junto de um e-mail. Usamos um endereço interno, com um código
 // sorteado: trocar de @ não muda o login, e o e-mail de verdade nunca fica exposto.
@@ -127,8 +128,11 @@ export async function apagarConta() {
 	const contatos = Object.keys(await ler(`contatos/${usuario.uid}`) || {});
 	const limpeza = Object.fromEntries(contatos.flatMap(c => [[`contatos/${usuario.uid}/${c}`, null], [`contatos/${c}/${usuario.uid}`, null]]));
 	for (const de of Object.keys(await ler(`pedidos/${usuario.uid}`) || {})) limpeza[`pedidos/${usuario.uid}/${de}`] = null;
-	if (Object.keys(limpeza).length) await update(ref(db), limpeza);
+	limpeza[`chaves/${usuario.uid}`] = null;
+	await update(ref(db), limpeza);
+	const { uid } = usuario;
 	await deleteUser(usuario);
+	await apagarTudo(uid);
 	esquecerNomeEFoto();
 }
 

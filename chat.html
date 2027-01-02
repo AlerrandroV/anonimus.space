@@ -34,6 +34,9 @@
 			<button type="button" id="btnContato" class="botao-icone contato" aria-label="Manter contato">
 				<svg class="icone" aria-hidden="true"><use href="icones.svg#user-plus"/></svg>
 			</button>
+			<button type="button" id="btnApagar" class="botao-icone" aria-label="Apagar conversa deste aparelho">
+				<svg class="icone" aria-hidden="true"><use href="icones.svg#trash-2"/></svg>
+			</button>
 			<button type="button" id="btnReport" class="botao-icone denunciar" aria-label="Denunciar ou bloquear">
 				<svg class="icone" aria-hidden="true"><use href="icones.svg#flag"/></svg>
 			</button>
@@ -45,8 +48,8 @@
 
 		<section class="busca">
 			<div class="encontro" aria-hidden="true"><i></i><i></i></div>
-			<h2 id="buscaTitulo" aria-hidden="true">Procurando alguém</h2>
-			<p id="buscaTexto">Assim que alguém compatível aparecer, a conversa abre sozinha.</p>
+			<h2 aria-hidden="true">Procurando alguém</h2>
+			<p>Assim que alguém compatível aparecer, a conversa abre sozinha.</p>
 			<div class="busca-convite">
 				<p><strong id="agendaContagem"></strong><span id="agendaHorario"></span></p>
 				<button type="button" id="btnConvidar" class="botao botao-suave">Convidar alguém</button>
@@ -62,6 +65,7 @@
 		</section>
 
 		<footer class="rodape" id="chatFooter">
+			<p id="amigoNota" role="status"></p>
 			<div id="imagePreviewTray" class="image-preview-tray" style="display: none;"></div>
 
 			<div id="normalFooterControls" class="footer-row">
@@ -119,6 +123,15 @@
 		<form method="dialog" class="dialogo-acoes">
 			<button class="botao botao-suave" value="ficar">Ficar</button>
 			<button class="botao" value="sair">Sair</button>
+		</form>
+	</dialog>
+
+	<dialog id="apagarDialog" class="dialogo" aria-labelledby="apagarTitle">
+		<h2 id="apagarTitle">Apagar esta conversa?</h2>
+		<p>As mensagens somem só deste aparelho, e não dá para recuperar. Vocês continuam amigos.</p>
+		<form method="dialog" class="dialogo-acoes">
+			<button class="botao botao-suave" value="">Cancelar</button>
+			<button class="botao botao-perigo" value="sim">Apagar</button>
 		</form>
 	</dialog>
 

@@ -1,7 +1,9 @@
-// presenca.js - Quem está com o site aberto, pedidos de contato e chamados chegando.
+// presenca.js - Quem está com o site aberto; enquanto está, recebe pedidos e mensagens de amigos.
 import { ref, get, set, onValue, onDisconnect, goOffline, goOnline } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
 import { db, entrar, aoMudarUsuario } from "./firebase.js";
-import { recusarChamada, abrirConversa } from "./contatos.js";
+import { linkDaConversa } from "./contatos.js";
+import { publicarChave, receberMensagens, aoMudarConversas, resumo } from "./mensageiro.js";
+import { contarNovas, lerMensagem } from "./historico.js";
 
 // Cada pessoa ocupa um lugar em usuarios_online, com o uid do login.
 export async function ficarOnline() {
@@ -23,6 +25,7 @@ function ocuparLugar(uid) {
 	const lugar = ref(db, `usuarios_online/${uid}`);
 	const limpezas = [];
 	let ativo = true;
+	let pedidos = 0;
 	let confirmado = false; // só depois do aceite do servidor; senão uma negação viraria um laço
 	let espera;
 
@@ -33,6 +36,7 @@ function ocuparLugar(uid) {
 			// onDisconnect pede ao servidor para apagar o lugar se a aba fechar ou a rede cair.
 			await onDisconnect(lugar).remove();
 			if (!ativo) return;
+			await publicarChave(uid); // antes de aparecer online, para já poder receber
 			await set(lugar, true);
 			confirmado = true;
 		} catch {
@@ -43,15 +47,19 @@ function ocuparLugar(uid) {
 	limpezas.push(onValue(ref(db, '.info/connected'), snap => { if (snap.val() === true) colocar(); }));
 	// Outra aba deste navegador usa o mesmo lugar e o apaga ao fechar: recoloca.
 	limpezas.push(onValue(lugar, snap => { if (!snap.exists() && confirmado) colocar(); }, () => {}));
-	for (const [no, mostrar] of [['pedidos', mostrarPendentes], ['chamados', mostrarChamada]]) {
-		limpezas.push(onValue(ref(db, `${no}/${uid}`), snap => mostrar(snap.val() || {}), () => {}));
-	}
+	const contar = async () => mostrarPendentes(pedidos, Object.values(await contarNovas(uid)).reduce((a, b) => a + b, 0));
+	limpezas.push(onValue(ref(db, `pedidos/${uid}`), snap => { pedidos = snap.size; contar().catch(() => {}); }, () => {}));
+	limpezas.push(receberMensagens(uid));
+	limpezas.push(aoMudarConversas(m => {
+		if (m.eu !== uid) return;
+		contar().catch(() => {});
+		if (m.tipo === 'nova' && m.de === 'outro') avisarMensagem(m).catch(erro => console.warn(erro));
+	}));
 	return () => {
 		ativo = false;
 		clearTimeout(espera);
 		limpezas.forEach(f => f());
-		mostrarPendentes({});
-		mostrarChamada({});
+		mostrarPendentes(0, 0);
 	};
 }
 
@@ -60,11 +68,14 @@ export async function contarOnline(aoMudar) {
 	onValue(ref(db, 'usuarios_online'), snap => aoMudar(snap.size));
 }
 
-function mostrarPendentes(pedidos) {
-	const total = Object.keys(pedidos).length;
+function mostrarPendentes(pedidos, novas) {
+	const total = pedidos + novas;
+	const partes = [];
+	if (pedidos) partes.push(pedidos === 1 ? '1 pedido' : `${pedidos} pedidos`);
+	if (novas) partes.push(novas === 1 ? '1 mensagem nova' : `${novas} mensagens novas`);
 	document.querySelectorAll('[data-contatos]').forEach(link => {
 		link.querySelector('.contador')?.remove();
-		link.setAttribute('aria-label', total ? `Contatos, ${total} ${total === 1 ? 'pedido' : 'pedidos'}` : 'Contatos');
+		link.setAttribute('aria-label', ['Amigos', ...partes].join(', '));
 		if (!total) return;
 		const contador = document.createElement('span');
 		contador.className = 'contador';
@@ -75,34 +86,24 @@ function mostrarPendentes(pedidos) {
 
 let faixa = null;
 
-async function mostrarChamada(chamados) {
-	const [uid, chamado] = Object.entries(chamados)[0] || [];
-	if (faixa && faixa.dataset.sala === chamado?.sala) return;
+// Aviso curto no topo, menos na própria conversa. A mensagem já está guardada.
+async function avisarMensagem({ eu, outro, id }) {
+	if (document.hidden || location.hash === `#amigo=${encodeURIComponent(outro)}`) return;
+	const [mensagem, nome] = await Promise.all([
+		lerMensagem(eu, outro, id),
+		get(ref(db, `contatos/${eu}/${outro}/nome`)).then(s => s.val()).catch(() => null)
+	]);
+	if (!mensagem) return;
 	faixa?.remove();
-	faixa = null;
-	if (!uid) return;
-
-	const nova = faixa = document.createElement('section');
-	nova.className = 'chamada';
-	nova.dataset.sala = chamado.sala;
-	nova.setAttribute('role', 'alert'); // anuncia sem tirar o foco de quem está digitando
-	const nome = (await get(ref(db, `contatos/${await entrar()}/${uid}/nome`)).catch(() => null))?.val() || 'Um contato';
-	if (faixa !== nova) return; // a pessoa desistiu enquanto isso
-
+	const nova = faixa = document.createElement('a');
+	nova.className = 'chegou';
+	nova.href = linkDaConversa(outro);
+	nova.setAttribute('role', 'status');
 	const titulo = document.createElement('strong');
-	titulo.textContent = `${nome} quer conversar agora`;
-	const acoes = document.createElement('div');
-	for (const [rotulo, classe, acao] of [
-		['Recusar', 'botao botao-suave', () => recusarChamada(uid, chamado.sala).catch(erro => console.error(erro))],
-		['Atender', 'botao', () => abrirConversa(uid, nome, chamado.sala)]
-	]) {
-		const b = document.createElement('button');
-		b.type = 'button';
-		b.className = classe;
-		b.textContent = rotulo;
-		b.addEventListener('click', acao);
-		acoes.append(b);
-	}
-	nova.append(titulo, acoes);
+	titulo.textContent = nome || 'Um amigo';
+	const texto = document.createElement('span');
+	texto.textContent = resumo(mensagem);
+	nova.append(titulo, texto);
 	document.body.append(nova);
+	setTimeout(() => nova.remove(), 5000);
 }

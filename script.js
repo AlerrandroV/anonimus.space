@@ -8,6 +8,7 @@ const $ = id => document.getElementById(id);
 const form = $('match-form');
 const aceite = $('terms-checkbox');
 const erroTermos = $('terms-error');
+const painel = $('perfil-dialog');
 const nome = $('input-nickname');
 const mexeu = new Set(); // o que foi alterado antes de a conta terminar de carregar
 
@@ -31,7 +32,44 @@ function perfilDaTela() {
 		privado: $('hide-ip').checked
 	};
 }
-const guardar = () => guardarPerfilLocal(perfilDaTela());
+function guardar() {
+	guardarPerfilLocal(perfilDaTela());
+	mostrarCartao();
+}
+
+// O resumo do que está escolhido, para não precisar abrir o painel só para conferir.
+function mostrarCartao() {
+	const { name, interest, privado } = perfilDaTela();
+	$('cartao-nome').textContent = name;
+	$('cartao-resumo').textContent = [
+		{ feminino: 'Só mulheres', masculino: 'Só homens' }[interest] || 'Qualquer pessoa',
+		privado ? 'IP oculto' : 'IP visível'
+	].map(parte => parte.replaceAll(' ', '\u00a0')).join(' · '); // só quebra entre uma parte e outra
+	$('cartao-img').hidden = !foto;
+	if (foto) $('cartao-img').src = foto;
+}
+mostrarCartao();
+
+function abrirPerfil() {
+	painel.showModal();
+	$('perfil-titulo').focus(); // no celular, focar o nome abriria o teclado
+}
+$('btn-perfil').addEventListener('click', abrirPerfil);
+document.querySelectorAll('[data-termos]').forEach(b => b.addEventListener('click', () => $('termos-dialog').showModal()));
+document.querySelectorAll('dialog.folha').forEach(folha => {
+	folha.querySelector('[data-fechar]').addEventListener('click', () => folha.close());
+	folha.addEventListener('click', e => { // toque fora do painel
+		const r = folha.getBoundingClientRect();
+		if (e.target === folha && (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right)) folha.close();
+	});
+});
+// Enter num campo do painel o fecha; sem isto, começaria uma conversa.
+painel.addEventListener('keydown', e => {
+	if (e.key !== 'Enter' || e.target.tagName !== 'INPUT' || e.target === $('arroba')) return;
+	e.preventDefault();
+	e.target.blur(); // salva o que foi digitado
+	painel.close();
+});
 
 const mostrarFoto = ligarFoto({
 	botao: $('btn-profile-pic'), remover: $('btn-remove-pic'), entrada: $('input-profile-pic'), avatar: $('btn-avatar'),
@@ -173,6 +211,18 @@ $('btn-arroba').addEventListener('click', async () => {
 	$('btn-arroba').disabled = false;
 });
 
+if (location.hash === '#perfil') { // veio do "Editar meu perfil" das configurações
+	history.replaceState(null, '', location.pathname);
+	abrirPerfil();
+}
+
+// ---------- Termos: aceitos uma vez, só voltam a aparecer se mudarem ----------
+const VERSAO_TERMOS = '2';
+const jaAceitou = localStorage.getItem('anonimus_termos') === VERSAO_TERMOS;
+aceite.checked = jaAceitou;
+$('aceite').hidden = jaAceitou;
+$('ja-aceitou').hidden = !jaAceitou;
+
 // ---------- Entrar no chat ----------
 form.addEventListener('submit', async e => {
 	e.preventDefault();
@@ -182,6 +232,7 @@ form.addEventListener('submit', async e => {
 		aceite.focus();
 		return;
 	}
+	localStorage.setItem('anonimus_termos', VERSAO_TERMOS);
 	guardar();
 	sessionStorage.setItem('anonimus_my_data', JSON.stringify(perfilDaTela()));
 	// Uma alteração feita agora há pouco ainda pode estar indo para a conta.

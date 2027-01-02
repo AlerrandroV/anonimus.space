@@ -1,14 +1,23 @@
-/* contatos.css - Lista de contatos (usa também config.css) */
-.pessoas { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.pessoas li { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 12px; padding: 12px 0; }
+/* contatos.css - Lista de amigos (usa também config.css e formulario.css) */
+.pessoas { display: grid; margin: 0; padding: 0; list-style: none; }
+.pessoas li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .pessoas li + li { border-top: 1px solid var(--linha); }
-.pessoas .foto-contato { position: relative; display: grid; place-items: center; width: 52px; height: 52px; overflow: hidden; border-radius: 50%; border-bottom-right-radius: 12%; background: var(--outro); color: var(--sobre-cor); }
-.foto-contato img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.pessoas strong { display: block; overflow-wrap: anywhere; line-height: 1.3; }
-.situacao { display: flex; align-items: center; gap: 6px; color: var(--texto-suave); font-size: .875rem; }
-.situacao.online { color: var(--texto); font-weight: 700; }
-.situacao.online::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: #16a34a; }
-.acoes-contato { grid-column: 1 / -1; display: flex; gap: 8px; }
+.pessoa { flex: 1; display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; min-width: 0; padding: 12px 0; border-radius: var(--raio); color: inherit; text-decoration: none; }
+a.pessoa:hover strong { text-decoration: underline; }
+.foto-contato { position: relative; grid-row: span 2; width: 52px; height: 52px; }
+.foto-contato > span { display: grid; place-items: center; width: 100%; height: 100%; overflow: hidden; border-radius: 50%; border-bottom-right-radius: 12%; background: var(--outro); color: var(--sobre-cor); }
+.foto-contato img { width: 100%; height: 100%; object-fit: cover; }
+.online .foto-contato::after { content: ''; position: absolute; top: 0; right: 0; width: 14px; height: 14px; border: 3px solid var(--bloco); border-radius: 50%; background: #16a34a; }
+.pessoa strong { align-self: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+.pessoa .previa { grid-column: 2; align-self: start; overflow: hidden; color: var(--texto-suave); font-size: .9375rem; text-overflow: ellipsis; white-space: nowrap; }
+.pessoa .quando { align-self: end; color: var(--texto-suave); font-size: .8125rem; }
+.pessoa .novas { grid-column: 3; justify-self: end; min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--voce); color: var(--sobre-cor); font-size: .8125rem; font-weight: 800; line-height: 22px; text-align: center; }
+.com-novas .previa { color: var(--texto); font-weight: 700; }
+.acoes-contato { display: flex; gap: 8px; width: 100%; padding-bottom: 12px; }
 .acoes-contato .botao { flex: 1; min-height: 44px; padding: 0 12px; }
+.linha { min-height: 44px; }
+.ajuda { margin: 0; }
 .no-texto { display: inline-block; width: 20px; height: 20px; vertical-align: -4px; }
-#estado:empty, main > .erro:empty { display: none; }
+:is(#estado, #ocultos, main > .erro):empty { display: none; }
+.nota { margin: 0; }
+.nota a { display: block; width: fit-content; margin: 0 auto; padding: 12px 0; color: var(--texto); font-weight: 700; }

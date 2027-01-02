@@ -4,29 +4,24 @@
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 	<meta name="theme-color" content="#14090d">
-	<title>Contatos | Anonimus.space</title>
+	<title>Amigos | Anonimus.space</title>
 	<script src="tema.js"></script>
 	<link rel="preconnect" href="https://fonts.googleapis.com">
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
 	<link rel="stylesheet" href="base.css">
 	<link rel="stylesheet" href="config.css">
+	<link rel="stylesheet" href="formulario.css">
 	<link rel="stylesheet" href="contatos.css">
 </head>
 <body>
 	<header class="topo">
 		<a href="index.html" class="botao-icone" aria-label="Voltar"><svg class="icone" aria-hidden="true"><use href="icones.svg#arrow-left"/></svg></a>
-		<h1>Contatos</h1>
+		<h1>Amigos</h1>
 	</header>
 
 	<main>
-		<p id="estado" role="status">Carregando contatos…</p>
-
-		<section id="sem-conta" class="bloco" hidden>
-			<h2>Não perca seus contatos</h2>
-			<p>Eles estão guardados só neste navegador. Entre com o Google para mantê-los em qualquer aparelho.</p>
-			<a href="config.html" class="botao botao-suave">Entrar na conta</a>
-		</section>
+		<p id="estado" role="status">Carregando seus amigos…</p>
 
 		<section id="pedidos" class="bloco" hidden>
 			<h2>Pedidos</h2>
@@ -34,8 +29,10 @@
 		</section>
 
 		<section id="contatos" class="bloco" hidden>
-			<h2>Seus contatos</h2>
-			<ul id="lista-contatos" class="pessoas"></ul>
+			<label class="linha"><strong>Mostrar amigos offline</strong>
+				<input type="checkbox" role="switch" id="mostrar-offline"></label>
+			<ul id="lista-contatos" class="pessoas" aria-label="Amigos"></ul>
+			<p id="ocultos" class="ajuda" role="status"></p>
 		</section>
 
 		<section id="vazio" class="bloco" hidden>
@@ -44,11 +41,13 @@
 			<a href="index.html" class="botao">Encontrar alguém</a>
 		</section>
 		<p id="erro" class="erro" role="alert"></p>
+		<p id="nota-amigos" class="nota" hidden>As conversas ficam guardadas só neste aparelho. Limpar os dados do navegador apaga tudo.</p>
+		<p id="sem-conta" class="nota" hidden><a href="config.html">Entre com o Google</a> para não perder sua lista de amigos.</p>
 	</main>
 
 	<dialog id="confirmar" class="dialogo" aria-labelledby="confirmar-titulo">
 		<h2 id="confirmar-titulo"></h2>
-		<p>Vocês deixam de ser contatos dos dois lados. Para voltar, só se encontrando de novo no chat.</p>
+		<p id="confirmar-texto"></p>
 		<form method="dialog" class="dialogo-acoes">
 			<button class="botao botao-suave" value="">Cancelar</button>
 			<button class="botao botao-perigo" value="sim">Remover</button>

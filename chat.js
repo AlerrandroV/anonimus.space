@@ -1,12 +1,19 @@
 // chat.js - Interface do chat. O pareamento e a conexão ficam em conexao.js.
-import { procurar, encerrar, enviar, conectado, bloquear, chamar, parceiro, comFirebase } from "./conexao.js";
-import { pedirContato, aceitarContato, recusarContato, ehContato, pegarChamada, temConta } from "./contatos.js";
+import { procurar, encerrar, enviar, conectado, bloquear, parceiro, comFirebase, prepararDenuncia } from "./conexao.js";
+import { pedirContato, aceitarContato, recusarContato, ehContato, temConta, ouvirOnline } from "./contatos.js";
 import { mostrarAgenda, ligarConvite, perguntaDaNoite } from "./agenda.js";
+import { ref, onValue } from "https://www.gstatic.com/firebasejs/12.17.0/firebase-database.js";
+import { db, entrar } from "./firebase.js";
+import { ficarOnline } from "./presenca.js";
+import { lerPerfilLocal } from "./perfil-local.js";
+import { mandar, mandarDeNovo, cabe, envioEmAndamento, esperarEnvios, aoMudarConversas, avisarMudanca } from "./mensageiro.js";
+import { lerConversa, lerMensagem, marcarLidas, apagarConversa, guardarPessoa, lerPessoas } from "./historico.js";
 
-const myDataStr = sessionStorage.getItem('anonimus_my_data');
+// chat.html#amigo=<uid>: conversa guardada com um amigo, em vez de alguém da fila.
+const amigo = new URLSearchParams(location.hash.slice(1)).get('amigo');
+const myDataStr = amigo ? JSON.stringify(lerPerfilLocal()) : sessionStorage.getItem('anonimus_my_data');
 if (!myDataStr) window.location.href = 'index.html';
 const myData = JSON.parse(myDataStr);
-const chamada = pegarChamada(); // conversa com um contato, em vez de alguém da fila
 
 const eventosDaConexao = {
 	aoProcurar: () => setSearchingUI(),
@@ -26,15 +33,11 @@ const eventosDaConexao = {
 			setEndedUI('Chat já aberto', 'O chat está aberto em outra aba deste navegador. Feche a outra aba e tente de novo.');
 			return;
 		}
-		if (erro.codigo === 'contato-nao-atendeu' || erro.codigo === 'contato-indisponivel') {
-			setEndedUI('Não deu agora', erro.codigo === 'contato-nao-atendeu'
-				? `${chamada.nome} não atendeu.`
-				: `Não foi possível chamar ${chamada.nome}. Vocês podem não ser mais contatos.`);
-			return;
-		}
 		setEndedUI('Sem conexão', 'Não foi possível conectar. Verifique sua internet e tente de novo.');
 	}
 };
+
+const podeEnviar = () => amigo ? amigoOnline : conectado();
 
 // Troca o desenho de um botão pelo símbolo de mesmo nome em icones.svg.
 function setIcon(el, name) {
@@ -267,8 +270,9 @@ btnActionChat.addEventListener('click', () => {
 		return;
 	}
 
-	if (enviar(JSON.stringify({ type: 'text', text: msg }))) {
-		printMessage(msg, 'sent');
+	const foi = amigo ? mandarAoAmigo({ type: 'text', text: msg }) : enviar(JSON.stringify({ type: 'text', text: msg }));
+	if (foi) {
+		if (!amigo) printMessage(msg, 'sent');
 		chatInput.value = '';
 		autoResizeTextarea();
 		updateActionIcon();
@@ -407,7 +411,7 @@ function renderImagePreviewTray() {
 }
 
 function sendPendingImages() {
-	if (!conectado()) return; // mantém as imagens até ter alguém do outro lado
+	if (!podeEnviar()) return; // mantém as imagens até ter alguém do outro lado
 	const caption = chatInput.value.trim();
 	const imagesToSend = pendingImages;
 
@@ -420,6 +424,10 @@ function sendPendingImages() {
 	imagesToSend.forEach((item, index) => {
 		// O comentário pertence só à última imagem do lote
 		const itemCaption = index === imagesToSend.length - 1 ? caption : '';
+		if (amigo) {
+			mandarAoAmigo({ type: 'image', data: item.dataUrl.split(',')[1], caption: itemCaption });
+			return;
+		}
 		printImageMessage(item.dataUrl, itemCaption, 'sent');
 		sendImageOverDataChannel(item.dataUrl, itemCaption, 'image/jpeg');
 	});
@@ -461,7 +469,7 @@ let peakSinceLastBar = 0;
 let requestingMic = false;
 
 async function startRecording() {
-	if (requestingMic || !conectado()) return;
+	if (requestingMic || !podeEnviar()) return;
 	if (!navigator.mediaDevices || !window.MediaRecorder) {
 		avisar('Este navegador não grava áudio.');
 		return;
@@ -478,7 +486,7 @@ async function startRecording() {
 	}
 
 	// A conversa pode ter acabado enquanto o navegador pedia permissão.
-	if (!conectado()) {
+	if (!podeEnviar()) {
 		stopMediaStream();
 		return;
 	}
@@ -662,7 +670,7 @@ function stopMediaStream() {
 btnRecSend.addEventListener('click', finishAndSendRecording);
 
 function finishAndSendRecording() {
-	if (!mediaRecorder || !conectado()) return;
+	if (!mediaRecorder || !podeEnviar()) return;
 	if (previewAudioEl) { discardPreviewAudio(); }
 
 	const durationSeconds = Math.max(1, Math.round(recordingElapsedMs / 1000));
@@ -686,6 +694,10 @@ async function sendRecordedAudio(durationSeconds) {
 	hideRecordingUI();
 
 	const peaks = await computeWaveformPeaks(blob, WAVE_BAR_COUNT);
+	if (amigo) {
+		mandarAoAmigo({ type: 'audio', data: await blobToBase64(blob), mime: blob.type, duration: durationSeconds, peaks });
+		return;
+	}
 	const localUrl = URL.createObjectURL(blob);
 
 	printAudioMessage({ url: localUrl, duration: durationSeconds, peaks }, 'sent');
@@ -867,6 +879,7 @@ function printAudioMessage({ url, duration, peaks }, type) {
 		const playedCount = Math.floor(progress * bars.length);
 		bars.forEach((bar, i) => bar.classList.toggle('played', i < playedCount));
 	});
+	return bubble;
 }
 
 // --- Renderização da bolha de mensagem de imagem ---
@@ -897,6 +910,7 @@ function printImageMessage(dataUrl, caption, type) {
 	}
 
 	addBubble(bubble);
+	return bubble;
 }
 
 // ==========================================
@@ -1065,12 +1079,7 @@ function setGenderIcon(gender) {
 }
 
 function setSearchingUI() {
-	const titulo = chamada ? `Chamando ${chamada.nome}` : 'Procurando alguém';
-	setEstado('procurando', 'Anonimus.space', titulo);
-	document.getElementById('buscaTitulo').textContent = titulo;
-	document.getElementById('buscaTexto').textContent = chamada
-		? 'O convite aparece assim que a pessoa abrir o Anonimus. Deixe esta tela aberta.'
-		: 'Assim que alguém compatível aparecer, a conversa abre sozinha.';
+	setEstado('procurando', 'Anonimus.space', 'Procurando alguém');
 	setGenderIcon(null);
 	avatarEl.hidden = true;
 }
@@ -1080,7 +1089,7 @@ function setEndedUI(titulo, motivo) {
 	const tinhaConversa = chatScreen.dataset.estado === 'conectado';
 	setEstado('encerrado', tinhaConversa ? nameEl.textContent : titulo, tinhaConversa ? titulo : '');
 	document.getElementById('endReason').textContent = motivo;
-	document.getElementById('btnNext').textContent = chamada ? 'Voltar aos contatos' : tinhaConversa ? 'Encontrar outra pessoa' : 'Tentar de novo';
+	document.getElementById('btnNext').textContent = amigo ? 'Voltar aos amigos' : tinhaConversa ? 'Encontrar outra pessoa' : 'Tentar de novo';
 	btnReportEnd.hidden = !tinhaConversa; // dá para denunciar quem já saiu
 	if (leaveDialog.open) leaveDialog.close();
 	messagesArea.scrollTop = messagesArea.scrollHeight;
@@ -1128,11 +1137,14 @@ function cartaoPergunta() {
 	return cartao;
 }
 
+let inserirAntes = null;
+
 // Toda bolha entra por aqui: tira a mensagem de início e rola até o fim.
 function addBubble(bubble) {
 	const inicio = messagesArea.querySelector('.inicio');
 	if (inicio) inicio.remove();
-	messagesArea.appendChild(bubble);
+	messagesArea.insertBefore(bubble, inserirAntes);
+	if (inserirAntes) return; // mensagens antigas entram sem mexer na leitura
 	messagesArea.scrollTop = messagesArea.scrollHeight;
 }
 
@@ -1178,6 +1190,7 @@ let registro = [];
 
 // lerMidia devolve uma promessa de Blob; só é chamada se a cópia for enviada.
 function registrar(type, texto, lerMidia = null) {
+	if (inserirAntes) return; // a cópia leva só as mais recentes
 	registro.push({ de: type === 'sent' ? 'denunciante' : 'denunciado', texto: texto.slice(0, 2000), ts: Date.now(), lerMidia });
 	if (registro.length > MAX_REGISTRO) registro.shift();
 }
@@ -1220,6 +1233,7 @@ function printMessage(text, type) {
 	bubble.className = `message-bubble ${type}`;
 	bubble.innerHTML = `<p>${parseSimpleMarkdown(text)}</p>`;
 	addBubble(bubble);
+	return bubble;
 }
 
 // ---------- Manter contato ----------
@@ -1231,7 +1245,7 @@ function estadoContato(estado) {
 	contato.estado = estado;
 	const [icone, rotulo] = {
 		pedi: ['user-check', 'Pedido de contato enviado'],
-		sim: ['user-check', 'Vocês são contatos']
+		sim: ['user-check', 'Vocês são amigos']
 	}[estado] || ['user-plus', 'Manter contato'];
 	setIcon(btnContato, icone);
 	btnContato.setAttribute('aria-label', rotulo);
@@ -1249,15 +1263,14 @@ function notaNoChat(texto) {
 function prepararContato(nome) {
 	const este = contato = { uid: parceiro(), nome };
 	estadoContato('nada');
-	if (chamada) return estadoContato('sim');
 	comFirebase(() => ehContato(este.uid)).then(sim => { if (sim && contato === este) estadoContato('sim'); }).catch(() => {});
 }
 
 async function viramosContatos() {
 	document.querySelector('.pedido-contato')?.remove();
 	estadoContato('sim');
-	notaNoChat(`Você e ${contato.nome} agora são contatos. Para conversar de novo, abra Contatos na tela inicial.${
-		await temConta() ? '' : ' Entre com o Google nas configurações para não perder seus contatos.'}`);
+	notaNoChat(`Você e ${contato.nome} agora são amigos. Para conversar de novo, abra Amigos na tela inicial.${
+		await temConta() ? '' : ' Entre com o Google nas configurações para não perder seus amigos.'}`);
 }
 
 async function aceitar() {
@@ -1278,7 +1291,7 @@ btnContato.addEventListener('click', async () => {
 		if (contato !== este) return;
 		estadoContato('pedi');
 		enviar(JSON.stringify({ type: 'contato-pedido' }));
-		notaNoChat(`Pedido enviado. Se ${este.nome} aceitar, vocês poderão se chamar quando quiserem.`);
+		notaNoChat(`Pedido enviado. Se ${este.nome} aceitar, vocês viram amigos e podem conversar de novo.`);
 	} catch (erro) {
 		console.error('Falha no contato:', erro);
 		if (contato !== este) return;
@@ -1330,18 +1343,17 @@ function chegouPedido() {
 }
 
 function skipPartner() {
-	if (chamada) return location.replace('contatos.html');
+	if (amigo) return location.replace('contatos.html');
 	messagesArea.replaceChildren();
 	procurar(myData, eventosDaConexao);
 }
 
 // Pular apaga a conversa, então pede um segundo toque.
-const ROTULO_PULAR = chamada ? 'Sair' : 'Pular';
 let skipTimer = null;
 function resetSkipConfirm() {
 	clearTimeout(skipTimer);
 	btnSkip.classList.remove('confirmar');
-	document.getElementById('skipLabel').textContent = ROTULO_PULAR;
+	document.getElementById('skipLabel').textContent = 'Pular';
 }
 
 btnSkip.addEventListener('click', () => {
@@ -1363,7 +1375,10 @@ const leaveDialog = document.getElementById('leaveDialog');
 const goHome = () => { window.location.href = 'index.html'; };
 
 document.getElementById('btnBackChat').addEventListener('click', () => {
-	if (conectado()) {
+	if (amigo) {
+		// Uma mensagem recém-enviada ainda pode estar saindo.
+		Promise.race([esperarEnvios(), new Promise(ok => setTimeout(ok, 2000))]).then(() => { window.location.href = 'contatos.html'; });
+	} else if (conectado()) {
 		leaveDialog.returnValue = '';
 		leaveDialog.showModal();
 	} else {
@@ -1410,7 +1425,7 @@ const motivoEscolhido = () => new FormData(document.getElementById('reportForm')
 
 async function concluir(motivo, copia) {
 	const denuncia = !!motivo;
-	const envio = bloquear(motivo, copia); // já encerra a conversa, sem esperar a rede
+	const envio = amigo ? prepararDenuncia(amigo).then(() => bloquear(motivo, copia)) : bloquear(motivo, copia); // já encerra a conversa, sem esperar a rede
 	if (chatScreen.dataset.estado === 'conectado') setEndedUI('Conversa encerrada', '');
 	messagesArea.replaceChildren();
 	btnReportEnd.hidden = true;
@@ -1433,6 +1448,199 @@ async function concluir(motivo, copia) {
 window.addEventListener('pagehide', encerrar); // avisa o parceiro na hora
 window.addEventListener('pageshow', e => { if (e.persisted) skipPartner(); });
 
-if (chamada) chamar(myData, eventosDaConexao, chamada.uid, chamada.sala);
-else if (location.hash === '#contato') location.replace('contatos.html'); // recarregou no meio da chamada
-else skipPartner();
+// ==========================================
+// 6. CONVERSA COM UM AMIGO
+// ==========================================
+// O histórico vem do próprio navegador. Só dá para escrever enquanto a outra pessoa está online.
+const POR_PAGINA = 50;
+let amigoOnline = false;
+let aindaAmigos = true;
+let eu = null;
+let desenhando = Promise.resolve(); // em ordem, mesmo que as leituras terminem fora dela
+let maisAntiga = Infinity;
+
+function mandarAoAmigo(conteudo) {
+	if (!amigoOnline) return false;
+	if (!cabe(conteudo)) {
+		avisar('Este arquivo é grande demais para enviar.');
+		return false;
+	}
+	mandar(eu, amigo, conteudo).catch(erro => {
+		console.error(erro);
+		avisar('Não deu para guardar a mensagem. O armazenamento do navegador pode estar cheio.');
+	});
+	return true;
+}
+
+function mostrarSituacao() {
+	const nome = nameEl.textContent;
+	chatScreen.toggleAttribute('data-offline', !amigoOnline);
+	document.getElementById('btnReport').hidden = !aindaAmigos;
+	statusEl.textContent = !aindaAmigos ? 'Não é mais seu amigo' : amigoOnline ? 'Online agora' : 'Offline';
+	document.getElementById('amigoNota').textContent = aindaAmigos
+		? `${nome} está offline. Dá para enviar mensagens quando voltar.`
+		: 'Vocês não são mais amigos. A conversa continua só neste aparelho.';
+	if (!amigoOnline && recordingState !== 'idle') cancelRecording();
+}
+
+function mostrarAmigo({ nome, foto }) {
+	nameEl.textContent = nome;
+	avatarEl.hidden = !foto;
+	if (foto) avatarEl.src = foto;
+	document.title = `${nome} | Anonimus.space`;
+}
+
+const hora = n => new Date(n).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const dia = n => new Date(n).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
+
+function desenharMensagem(m) {
+	const lado = m.de === 'eu' ? 'sent' : 'received';
+	const { conteudo } = m;
+	const bolha = conteudo.type === 'text' ? printMessage(conteudo.text, lado)
+		: conteudo.type === 'image' ? printImageMessage(`data:image/jpeg;base64,${conteudo.data}`, conteudo.caption, lado)
+		: printAudioMessage({ url: URL.createObjectURL(base64ToBlob(conteudo.data, conteudo.mime)), duration: conteudo.duration, peaks: conteudo.peaks }, lado);
+	if (!inserirAntes) registro.at(-1).ts = m.n;
+	bolha.dataset.id = m.id;
+	bolha.dataset.dia = dia(m.n);
+	const rodape = document.createElement('div');
+	rodape.className = 'bolha-rodape';
+	bolha.append(rodape);
+	mostrarEntrega(bolha, m);
+}
+
+function mostrarEntrega(bolha, m) {
+	const estado = m.estado === 'enviando' && !envioEmAndamento(m.id) ? 'falhou' : m.estado; // a página fechou no meio
+	const rodape = bolha.querySelector('.bolha-rodape');
+	rodape.textContent = [hora(m.n), { enviando: 'Enviando…', entregue: 'Entregue', falhou: 'Não entregue' }[estado]].filter(Boolean).join(' · ');
+	if (estado !== 'falhou') return;
+	const denovo = document.createElement('button');
+	denovo.type = 'button';
+	denovo.textContent = 'Tentar de novo';
+	denovo.addEventListener('click', () => {
+		if (amigoOnline) mandarDeNovo(eu, amigo, m.id).catch(erro => console.error(erro));
+		else avisar('Espere a pessoa ficar online.');
+	});
+	rodape.append(' ', denovo);
+}
+
+function separarDias() {
+	messagesArea.querySelectorAll('.dia').forEach(e => e.remove());
+	let anterior = null;
+	for (const bolha of messagesArea.querySelectorAll('[data-dia]')) {
+		if (bolha.dataset.dia !== anterior) {
+			const marca = document.createElement('p');
+			marca.className = 'nota-chat dia';
+			marca.textContent = anterior = bolha.dataset.dia;
+			bolha.before(marca);
+		}
+	}
+}
+
+async function carregarAnteriores() {
+	const mensagens = await lerConversa(eu, amigo, POR_PAGINA, maisAntiga);
+	document.getElementById('anteriores')?.remove();
+	const altura = messagesArea.scrollHeight - messagesArea.scrollTop;
+	const primeiraVez = maisAntiga === Infinity;
+	inserirAntes = primeiraVez ? null : messagesArea.firstChild;
+	mensagens.forEach(desenharMensagem);
+	inserirAntes = null;
+	if (mensagens.length) maisAntiga = mensagens[0].n;
+	separarDias();
+	if (mensagens.length === POR_PAGINA) {
+		const mais = document.createElement('button');
+		mais.type = 'button';
+		mais.id = 'anteriores';
+		mais.className = 'botao botao-suave';
+		mais.textContent = 'Mostrar mensagens anteriores';
+		mais.addEventListener('click', () => { mais.disabled = true; carregarAnteriores(); });
+		messagesArea.prepend(mais);
+	}
+	messagesArea.scrollTop = primeiraVez ? messagesArea.scrollHeight : messagesArea.scrollHeight - altura;
+	if (primeiraVez && !mensagens.length) mostrarConversaVazia();
+}
+
+function mostrarConversaVazia() {
+	const inicio = document.createElement('div');
+	inicio.className = 'inicio';
+	const titulo = document.createElement('strong');
+	titulo.textContent = 'Nenhuma mensagem ainda';
+	inicio.append(titulo, 'As conversas com amigos ficam guardadas só neste aparelho.');
+	messagesArea.replaceChildren(inicio);
+}
+
+const lerNovas = () => { if (!document.hidden) marcarLidas(eu, amigo).catch(erro => console.warn(erro)); };
+
+async function mudouConversa({ tipo, id }) {
+	if (tipo === 'apagada') {
+		registro = [];
+		maisAntiga = Infinity;
+		mostrarConversaVazia();
+		return;
+	}
+	const m = await lerMensagem(eu, amigo, id);
+	const bolha = messagesArea.querySelector(`[data-id="${CSS.escape(id)}"]`);
+	if (!m) return;
+	if (bolha) return mostrarEntrega(bolha, m);
+	if (tipo !== 'nova') return;
+	desenharMensagem(m);
+	maisAntiga = Math.min(maisAntiga, m.n);
+	separarDias();
+	messagesArea.scrollTop = messagesArea.scrollHeight;
+	lerNovas();
+}
+
+async function abrirAmigo() {
+	if (!/^[\w-]{1,128}$/.test(amigo)) return location.replace('contatos.html');
+	chatScreen.dataset.amigo = '';
+	setEstado('conectado', 'Amigo', '');
+	document.getElementById('btnBackChat').setAttribute('aria-label', 'Voltar aos amigos');
+	eu = await entrar();
+	const conhecida = (await lerPessoas(eu)).find(p => p.outro === amigo);
+	if (conhecida) mostrarAmigo(conhecida);
+	mostrarSituacao();
+
+	aoMudarConversas(m => {
+		if (m.eu !== eu || m.outro !== amigo) return;
+		desenhando = desenhando.then(() => mudouConversa(m)).catch(erro => console.error(erro));
+	});
+	desenhando = desenhando.then(carregarAnteriores).then(lerNovas);
+	await desenhando;
+	document.addEventListener('visibilitychange', lerNovas);
+
+	await ficarOnline();
+	let online = false;
+	const atualizar = () => { amigoOnline = online && aindaAmigos; mostrarSituacao(); };
+	onValue(ref(db, `contatos/${eu}/${amigo}`), snap => {
+		aindaAmigos = snap.exists();
+		if (aindaAmigos) {
+			mostrarAmigo(snap.val());
+			guardarPessoa(eu, amigo, snap.val()).catch(erro => console.warn(erro));
+		}
+		atualizar();
+	});
+	ouvirOnline(amigo, sim => { online = sim; atualizar(); });
+	navigator.storage?.persist?.(); // pede ao navegador para não apagar as conversas sozinho
+}
+
+const apagarDialog = document.getElementById('apagarDialog');
+document.getElementById('btnApagar').addEventListener('click', () => {
+	apagarDialog.returnValue = '';
+	apagarDialog.showModal();
+});
+apagarDialog.addEventListener('close', async () => {
+	if (apagarDialog.returnValue !== 'sim') return;
+	await apagarConversa(eu, amigo);
+	avisarMudanca({ tipo: 'apagada', eu, outro: amigo });
+	avisar('Conversa apagada deste aparelho.');
+});
+
+window.addEventListener('hashchange', () => location.reload()); // aviso de outro amigo tocado aqui dentro
+
+if (amigo) {
+	abrirAmigo().catch(erro => {
+		console.error(erro);
+		avisar('Não deu para abrir a conversa. Recarregue a página.');
+	});
+} else {
+	skipPartner();
+}

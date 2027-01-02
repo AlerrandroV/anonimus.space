@@ -25,7 +25,7 @@
 				<button type="button" class="botao-icone" data-tema aria-label="Trocar tema">
 					<svg class="icone" aria-hidden="true"><use href="icones.svg#sun"/></svg>
 				</button>
-				<a href="contatos.html" class="botao-icone" aria-label="Contatos" data-contatos>
+				<a href="contatos.html" class="botao-icone" aria-label="Amigos" data-contatos>
 					<svg class="icone" aria-hidden="true"><use href="icones.svg#users"/></svg>
 				</a>
 				<a href="config.html" class="botao-icone" aria-label="Configurações">
@@ -46,88 +46,103 @@
 
 	<main>
 		<form id="match-form" class="perfil" novalidate>
-			<div class="perfil-quem">
-				<div class="foto">
-					<button type="button" id="btn-profile-pic" class="foto-botao" aria-label="Escolher foto de perfil">
-						<svg class="icone" aria-hidden="true"><use href="icones.svg#camera"/></svg>
-					</button>
-					<button type="button" id="btn-remove-pic" class="foto-remover" aria-label="Remover foto" hidden>
-						<svg class="icone" aria-hidden="true"><use href="icones.svg#x"/></svg>
-					</button>
-					<input type="file" id="input-profile-pic" accept="image/*" hidden>
-				</div>
-				<div class="campo">
-					<label for="input-nickname">Seu nome</label>
-					<input type="text" id="input-nickname" value="Anonimus" maxlength="40" autocomplete="nickname">
-				</div>
-			</div>
-			<button type="button" id="btn-avatar" class="botao botao-suave">Criar meu avatar</button>
-
-			<div id="conta-campos" class="conta-campos" hidden>
-				<div class="campo" id="campo-arroba">
-					<label for="arroba">Seu @</label>
-					<div class="com-botao">
-						<input type="text" id="arroba" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="21" aria-describedby="arroba-ajuda">
-						<button type="button" id="btn-arroba">Criar</button>
-					</div>
-					<p id="arroba-ajuda" class="ajuda" role="status">De 3 a 20 letras sem acento, números ou _</p>
-				</div>
-				<div class="campo" id="campo-bio" hidden>
-					<label for="bio">Biografia</label>
-					<textarea id="bio" maxlength="160" rows="3" aria-describedby="bio-conta"></textarea>
-					<p id="bio-conta" class="ajuda"></p>
-				</div>
-				<p class="ajuda">Quem souber seu @ vê este nome, a foto e a biografia. No chat, ninguém vê seu @.</p>
-				<div class="conta-rodape">
-					<a id="ver-perfil" hidden>Ver meu perfil</a>
-					<p id="perfil-situacao" class="ajuda" role="status"></p>
-				</div>
-			</div>
-
-			<fieldset class="escolha">
-				<legend>Meu gênero</legend>
-				<div class="opcoes">
-					<label><input type="radio" name="genero" value="feminino"><span>Feminino</span></label>
-					<label><input type="radio" name="genero" value="masculino"><span>Masculino</span></label>
-					<label><input type="radio" name="genero" value="neutro" checked><span>Não informar</span></label>
-				</div>
-			</fieldset>
-
-			<fieldset class="escolha escolha-outro">
-				<legend>Quero conversar com</legend>
-				<div class="opcoes">
-					<label><input type="radio" name="interesse" value="feminino"><span>Feminino</span></label>
-					<label><input type="radio" name="interesse" value="masculino"><span>Masculino</span></label>
-					<label><input type="radio" name="interesse" value="neutro" checked><span>Tanto faz</span></label>
-				</div>
-			</fieldset>
-
-			<label class="privado">
-				<span><strong>Ocultar meu IP</strong>
-					<small>Desligado, a conexão é direta e a outra pessoa pode descobrir seu IP.</small></span>
-				<input type="checkbox" role="switch" id="hide-ip" checked>
-			</label>
-
-			<details class="termos">
-				<summary>Termos de uso <svg class="icone" aria-hidden="true"><use href="icones.svg#chevron-down"/></svg></summary>
-				<p><strong>1. Privacidade:</strong> Com “Ocultar meu IP” ligado, as mensagens passam criptografadas pelo nosso banco de dados e são apagadas na entrega. Se os dois desligarem, a conexão é direta, e um pode descobrir o IP do outro. Ao fechar o app, a conversa desaparece. Guardamos um código anônimo do seu navegador, com quem ele conversou recentemente, seus bloqueios e as denúncias, para combater abusos. Quem denuncia pode escolher enviar uma cópia da conversa, com textos, fotos e áudios dos dois lados, sem os nomes dos perfis. Quando a denúncia envolve menor de idade, só os textos são copiados. Só os administradores leem essa cópia, que pode ser analisada com ajuda de inteligência artificial e é apagada quando o caso é descartado.</p>
-				<p><strong>Conta (opcional):</strong> Quem entra com o Google pode ter um @ e um perfil público, com biografia e o mesmo nome e foto do chat, visível para quem souber o @. Seu e-mail fica só no sistema de login e não aparece para ninguém. O chat não mostra seu @ a quem conversa com você. Se você e outra pessoa aceitarem manter contato, guardamos o nome e a foto que cada um usava no chat, até um dos dois remover. Dá para apagar a conta nas configurações.</p>
-				<p><strong>2. Conduta:</strong> É terminantemente proibido o uso desta plataforma para atividades ilegais, assédio, spam ou compartilhamento de conteúdo ilícito. Respeite o próximo.</p>
-				<p><strong>3. Responsabilidade:</strong> O anonimato não isenta o usuário das leis vigentes. Quem for denunciado por várias pessoas, ou uma única vez por envolver menor de idade, fica suspenso por 24 horas e pode ser banido, por meio do código anônimo do navegador.</p>
-				<p><strong>4. Limitação:</strong> O uso é por sua conta e risco. O sistema atua apenas como uma ponte tecnológica e não tem controle sobre o conteúdo enviado entre os pares.</p>
-			</details>
+			<button type="button" id="btn-perfil" class="cartao-perfil" aria-haspopup="dialog">
+				<span class="cartao-foto"><svg class="icone" aria-hidden="true"><use href="icones.svg#user"/></svg><img id="cartao-img" alt="" hidden></span>
+				<span class="cartao-texto"><strong id="cartao-nome"></strong><span id="cartao-resumo"></span></span>
+				<span class="cartao-editar">Editar</span>
+			</button>
 
 			<div class="comecar">
-				<label class="aceite">
-					<input type="checkbox" id="terms-checkbox" aria-describedby="terms-error">
-					<span>Li e concordo com os termos de uso</span>
-				</label>
+				<div class="aceite" id="aceite">
+					<label><input type="checkbox" id="terms-checkbox" aria-describedby="terms-error"><span>Aceito os</span></label>
+					<button type="button" class="link" data-termos>termos de uso</button>
+				</div>
 				<p id="terms-error" class="erro" role="alert"></p>
 				<button type="submit" class="botao" id="btn-text-chat">Encontrar alguém</button>
-				<p class="nota">Chat de vídeo em breve.</p>
+				<p class="nota" id="ja-aceitou" hidden>Ao continuar, você segue os <button type="button" class="link" data-termos>termos de uso</button></p>
 			</div>
+
+			<dialog id="perfil-dialog" class="dialogo folha" aria-labelledby="perfil-titulo">
+				<h2 id="perfil-titulo" tabindex="-1">Seu perfil</h2>
+				<div class="folha-campos">
+				<div class="perfil-quem">
+					<div class="foto">
+						<button type="button" id="btn-profile-pic" class="foto-botao" aria-label="Escolher foto de perfil">
+							<svg class="icone" aria-hidden="true"><use href="icones.svg#camera"/></svg>
+						</button>
+						<button type="button" id="btn-remove-pic" class="foto-remover" aria-label="Remover foto" hidden>
+							<svg class="icone" aria-hidden="true"><use href="icones.svg#x"/></svg>
+						</button>
+						<input type="file" id="input-profile-pic" accept="image/*" hidden>
+					</div>
+					<div class="campo">
+						<label for="input-nickname">Seu nome</label>
+						<input type="text" id="input-nickname" value="Anonimus" maxlength="40" autocomplete="nickname">
+					</div>
+				</div>
+				<button type="button" id="btn-avatar" class="botao botao-suave">Criar meu avatar</button>
+
+				<div id="conta-campos" class="conta-campos" hidden>
+					<div class="campo" id="campo-arroba">
+						<label for="arroba">Seu @</label>
+						<div class="com-botao">
+							<input type="text" id="arroba" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="21" aria-describedby="arroba-ajuda">
+							<button type="button" id="btn-arroba">Criar</button>
+						</div>
+						<p id="arroba-ajuda" class="ajuda" role="status">De 3 a 20 letras sem acento, números ou _</p>
+					</div>
+					<div class="campo" id="campo-bio" hidden>
+						<label for="bio">Biografia</label>
+						<textarea id="bio" maxlength="160" rows="3" aria-describedby="bio-conta"></textarea>
+						<p id="bio-conta" class="ajuda"></p>
+					</div>
+					<p class="ajuda">Quem souber seu @ vê este nome, a foto e a biografia. No chat, ninguém vê seu @.</p>
+					<div class="conta-rodape">
+						<a id="ver-perfil" hidden>Ver meu perfil</a>
+						<p id="perfil-situacao" class="ajuda" role="status"></p>
+					</div>
+				</div>
+
+				<fieldset class="escolha">
+					<legend>Meu gênero</legend>
+					<div class="opcoes">
+						<label><input type="radio" name="genero" value="feminino"><span>Feminino</span></label>
+						<label><input type="radio" name="genero" value="masculino"><span>Masculino</span></label>
+						<label><input type="radio" name="genero" value="neutro" checked><span>Não informar</span></label>
+					</div>
+				</fieldset>
+
+				<fieldset class="escolha escolha-outro">
+					<legend>Quero conversar com</legend>
+					<div class="opcoes">
+						<label><input type="radio" name="interesse" value="feminino"><span>Feminino</span></label>
+						<label><input type="radio" name="interesse" value="masculino"><span>Masculino</span></label>
+						<label><input type="radio" name="interesse" value="neutro" checked><span>Tanto faz</span></label>
+					</div>
+				</fieldset>
+
+				<label class="privado">
+					<span><strong>Ocultar meu IP</strong>
+						<small>Desligado, a conexão é direta e a outra pessoa pode descobrir seu IP.</small></span>
+					<input type="checkbox" role="switch" id="hide-ip" checked>
+				</label>
+				</div>
+				<div class="folha-fim"><button type="button" class="botao" data-fechar>Pronto</button></div>
+			</dialog>
 		</form>
 	</main>
+
+	<dialog id="termos-dialog" class="dialogo folha" aria-labelledby="termos-titulo">
+		<h2 id="termos-titulo">Termos de uso</h2>
+		<div class="termos" tabindex="0">
+			<p><strong>1. Privacidade:</strong> Com “Ocultar meu IP” ligado, as mensagens passam criptografadas pelo nosso banco de dados e são apagadas na entrega. Se os dois desligarem, a conexão é direta, e um pode descobrir o IP do outro. Ao fechar o app, a conversa com desconhecidos desaparece. Guardamos um código anônimo do seu navegador, com quem ele conversou recentemente, seus bloqueios e as denúncias, para combater abusos. Quem denuncia pode escolher enviar uma cópia da conversa, com textos, fotos e áudios dos dois lados, sem os nomes dos perfis. Quando a denúncia envolve menor de idade, só os textos são copiados. Só os administradores leem essa cópia, que pode ser analisada com ajuda de inteligência artificial e é apagada quando o caso é descartado.</p>
+			<p><strong>Conta (opcional):</strong> Quem entra com o Google pode ter um @ e um perfil público, com biografia e o mesmo nome e foto do chat, visível para quem souber o @. Seu e-mail fica só no sistema de login e não aparece para ninguém. O chat não mostra seu @ a quem conversa com você. Se você e outra pessoa aceitarem manter contato, guardamos o nome e a foto que cada um usava no chat, até um dos dois remover. As conversas entre amigos ficam guardadas só no aparelho de cada um: as mensagens passam pelo nosso banco de dados criptografadas, apenas quando os dois estão online, e são apagadas na entrega. Apagar a conversa no seu aparelho não apaga a cópia da outra pessoa. Dá para apagar a conta nas configurações.</p>
+			<p><strong>2. Conduta:</strong> É terminantemente proibido o uso desta plataforma para atividades ilegais, assédio, spam ou compartilhamento de conteúdo ilícito. Respeite o próximo.</p>
+			<p><strong>3. Responsabilidade:</strong> O anonimato não isenta o usuário das leis vigentes. Quem for denunciado por várias pessoas, ou uma única vez por envolver menor de idade, fica suspenso por 24 horas e pode ser banido, por meio do código anônimo do navegador.</p>
+			<p><strong>4. Limitação:</strong> O uso é por sua conta e risco. O sistema atua apenas como uma ponte tecnológica e não tem controle sobre o conteúdo enviado entre os pares.</p>
+		</div>
+		<div class="folha-fim"><button type="button" class="botao" data-fechar>Entendi</button></div>
+	</dialog>
 
 	<script type="module">
 		import { mostrarAgenda, ligarConvite } from "./agenda.js";

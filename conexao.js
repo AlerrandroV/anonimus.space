@@ -43,15 +43,6 @@ export function procurar(perfil, eventos) {
 	atual.iniciar();
 }
 
-// Conversa com um contato. Com sala, atende o chamado dele; sem sala, chama.
-export function chamar(perfil, eventos, uid, sala = null) {
-	encerrar();
-	ultimoParceiro = null;
-	atual = new Busca(perfil, eventos);
-	atual.contato = { uid, sala };
-	atual.iniciar();
-}
-
 export function encerrar() {
 	if (atual) atual.fechar();
 	atual = null;
@@ -60,6 +51,12 @@ export function encerrar() {
 export const conectado = () => !!atual && atual.fase === 'conectado';
 
 export const parceiro = () => ultimoParceiro;
+
+// Conversa com um amigo não passa pela fila: registra o encontro, que dá direito a denunciar ou bloquear.
+export async function prepararDenuncia(uid) {
+	ultimoParceiro = uid;
+	await comLimite(set(ref(db, `encontros/${await entrar()}/${uid}`), serverTimestamp()), 10000);
+}
 
 // No modo direto ficamos fora do Firebase: volta só pelo tempo da operação.
 export async function comFirebase(operacao) {
@@ -141,6 +138,7 @@ class Busca {
 		this.fase = 'inicio'; // inicio | fila | sala | conectado | fim
 		this.modo = null;     // null | p2p | relay
 		this.limpezas = [];
+		this.candidatos = [];
 		this.recebimento = Promise.resolve();
 		this.envio = Promise.resolve();
 	}
@@ -154,43 +152,12 @@ class Busca {
 			if (!this.viva) return;
 			goOnline(db);
 			this.uid = await entrar();
-			if (this.viva) await (this.contato ? this.falarComContato() : this.entrarNaFila());
+			if (this.viva) await this.entrarNaFila();
 		} catch (erro) {
 			if (!this.viva) return;
 			this.fechar();
 			this.eventos.aoFalhar(erro);
 		}
-	}
-
-	// ---------- CONTATO: pula a fila e vai direto para a sala ----------
-	async falarComContato() {
-		const { uid } = this.contato;
-		const meuChamado = ref(db, `chamados/${this.uid}/${uid}`);
-		const sala = this.contato.sala || (await get(meuChamado)).val()?.sala; // se ele já está chamando, atende
-		if (!this.viva) return;
-		if (sala) {
-			this.atendendo = true;
-			await this.entrarNaSala(sala, uid, false);
-			remove(meuChamado).catch(() => {});
-			return;
-		}
-
-		const nova = push(ref(db, 'salas')).key;
-		this.chamadoRef = ref(db, `chamados/${uid}/${this.uid}`);
-		await onDisconnect(this.chamadoRef).remove();
-		try {
-			await update(ref(db), {
-				[`salas/${nova}/membros`]: { [this.uid]: true, [uid]: true },
-				[`salas/${nova}/chamado`]: uid,
-				[`chamados/${uid}/${this.uid}`]: { sala: nova, ts: serverTimestamp() },
-				[`encontros/${this.uid}/${uid}`]: serverTimestamp(),
-				[`encontros/${uid}/${this.uid}`]: serverTimestamp()
-			});
-		} catch (erro) {
-			throw erroCom(await this.suspenso() ? 'suspenso' : 'contato-indisponivel');
-		}
-		if (!this.viva) { remove(ref(db, `salas/${nova}`)).catch(() => {}); return; }
-		await this.entrarNaSala(nova, uid, true);
 	}
 
 	// ---------- 1. FILA ----------
@@ -227,7 +194,8 @@ class Busca {
 		}));
 
 		const repetir = setInterval(() => this.procurarNaFila(eu), NOVA_BUSCA_MS + Math.random() * 3000);
-		this.limpezas.push(() => clearInterval(repetir));
+		const logo = setTimeout(() => this.procurarNaFila(eu), 2000); // dois que entraram no mesmo instante podem não se ver
+		this.limpezas.push(() => clearInterval(repetir), () => clearTimeout(logo));
 		await this.procurarNaFila(eu);
 	}
 
@@ -298,15 +266,10 @@ class Busca {
 		this.salaRef = ref(db, `salas/${sala}`);
 		this.minhaCaixa = ref(db, `salas/${sala}/sinais/${this.uid}`);
 
-		const contarTempo = () => {
-			const desistir = setTimeout(() => this.recomecar(), LIMITE_TOTAL_MS);
-			this.limiteP2P = setTimeout(() => this.usarRelay(), LIMITE_P2P_MS);
-			this.limpezas.push(() => clearTimeout(desistir), () => clearTimeout(this.limiteP2P));
-			this.pararDesistencia = () => clearTimeout(desistir);
-		};
-		// Quem chama um contato espera o tempo que for; o relógio só começa quando ele atende.
-		if (this.contato && !this.atendendo) this.aoAtender = contarTempo;
-		else contarTempo();
+		const desistir = setTimeout(() => this.recomecar(), LIMITE_TOTAL_MS);
+		this.limiteP2P = setTimeout(() => this.usarRelay(), LIMITE_P2P_MS);
+		this.limpezas.push(() => clearTimeout(desistir), () => clearTimeout(this.limiteP2P));
+		this.pararDesistencia = () => clearTimeout(desistir);
 
 		onDisconnect(this.salaRef).remove().catch(() => {});
 
@@ -351,8 +314,6 @@ class Busca {
 
 	async tratarSinal({ t, d, privado }) {
 		if (t === 'chave') {
-			if (this.aoAtender) this.aoAtender();
-			this.aoAtender = null;
 			await this.derivarChave(d);
 			if (this.privado || privado) this.usarRelay();
 			else await this.iniciarP2P();
@@ -368,11 +329,13 @@ class Busca {
 			return; // já desistimos do P2P
 		} else if (t === 'sdp') {
 			await this.pc.setRemoteDescription(d);
+			for (const candidato of this.candidatos.splice(0)) await this.pc.addIceCandidate(candidato);
 			if (d.type === 'offer') {
 				await this.apresentar(await this.pc.createAnswer());
 			}
 		} else if (t === 'ice') {
-			await this.pc.addIceCandidate(d);
+			if (this.pc.remoteDescription) await this.pc.addIceCandidate(d);
+			else this.candidatos.push(d); // chegou antes da oferta
 		}
 	}
 
@@ -411,29 +374,43 @@ class Busca {
 
 	prepararCanal(canal) {
 		this.canal = canal;
+		let surdos = 0;
 		const aberto = () => {
 			// O "olá" do parceiro pode chegar antes deste evento; o nosso precisa sair mesmo assim,
 			// senão só um dos lados se considera conectado.
 			if (this.modo === 'relay' || !this.viva) return;
-			clearTimeout(this.limiteP2P);
-			canal.send(JSON.stringify({ t: 'ola', d: this.cartao() }));
+			const ola = () => { if (canal.readyState === 'open') canal.send(JSON.stringify({ t: 'ola', d: this.cartao() })); };
+			ola();
+			// A primeira mensagem às vezes se perde no navegador: repete até o parceiro responder.
+			const repetir = setInterval(ola, 500);
+			this.limpezas.push(() => clearInterval(repetir));
 		};
 		canal.onmessage = e => {
 			if (this.canal !== canal || !this.viva) return;
 			let pacote;
 			try { pacote = JSON.parse(e.data); } catch { return; }
+			// Às vezes o navegador entrega mensagens por um canal que nunca termina de abrir.
+			// Quem só recebe não está conectado: o parceiro repete o "olá", e se insistir vamos de relay.
+			if (pacote.t === 'ola' && canal.readyState !== 'open') {
+				if (++surdos === 3) this.usarRelay();
+				return;
+			}
 			// O "olá" prova que o canal funciona nos dois sentidos: já dá para sair do Firebase.
 			if (pacote.t === 'ola' && !this.modo) {
 				this.modo = 'p2p';
 				this.limpar();
 				goOffline(db); // o onDisconnect apaga a sala
 			}
+			// Já conectados e ele ainda cumprimenta: o nosso "olá" se perdeu. A resposta é marcada para não virar eco.
+			if (pacote.t === 'ola' && !pacote.resposta && this.fase === 'conectado') {
+				canal.send(JSON.stringify({ t: 'ola', d: this.cartao(), resposta: true }));
+			}
 			if (this.modo === 'p2p') this.receber(pacote);
 		};
 		canal.onclose = () => {
 			if (this.canal !== canal || !this.viva || this.modo === 'relay') return;
 			if (this.fase === 'conectado') this.cair();
-			else this.recomecar();
+			else this.usarRelay(); // o parceiro desistiu do direto; se ele saiu, a sala some e recomeçamos
 		};
 		if (canal.readyState === 'open') aberto();
 		else canal.onopen = aberto;
@@ -503,11 +480,6 @@ class Busca {
 
 	recomecar() {
 		if (!this.viva || atual !== this) return;
-		if (this.contato) { // nunca troca um contato por um desconhecido
-			this.fechar();
-			this.eventos.aoFalhar(erroCom('contato-nao-atendeu'));
-			return;
-		}
 		if (this.parceiro) vistosRecentemente.set(this.parceiro, Date.now() + EVITAR_REPETIDO_MS);
 		procurar(this.perfil, this.eventos);
 	}
@@ -524,11 +496,10 @@ class Busca {
 	fechar() {
 		if (!this.viva) return;
 		if (this.fase === 'conectado') vistosRecentemente.set(this.parceiro, Date.now() + EVITAR_REPETIDO_MS);
-		const { modo, salaRef, meuLugar, chamadoRef } = this;
+		const { modo, salaRef, meuLugar } = this;
 		this.fase = 'fim';
 		this.limpar();
 		this.fecharPeer();
-		if (chamadoRef && modo !== 'p2p') remove(chamadoRef).catch(() => {});
 		if (salaRef && modo !== 'p2p') remove(salaRef).catch(() => {});
 		else if (!salaRef && meuLugar) remove(meuLugar).catch(() => {});
 	}

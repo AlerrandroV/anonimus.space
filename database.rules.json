@@ -127,17 +127,28 @@
         }
       }
     },
-    // Convite para conversar agora. Some quando quem chamou fecha a página.
-    "chamados": {
+    // ---------- Mensagens entre amigos ----------
+    // Chave pública do aparelho, para cifrar de ponta a ponta. Só os amigos leem.
+    "chaves": {
+      "$uid": {
+        ".read": "auth != null && ($uid === auth.uid || root.child('contatos').child($uid).child(auth.uid).exists())",
+        ".write": "auth != null && $uid === auth.uid",
+        ".validate": "newData.isString() && newData.val().length <= 120"
+      }
+    },
+    // Só passam por aqui: quem recebe guarda no próprio aparelho e apaga. Nada entra para quem está offline.
+    "mensagens": {
       "$para": {
         ".read": "auth != null && $para === auth.uid",
         "$de": {
           ".read": "auth != null && $de === auth.uid",
-          ".write": "auth != null && ((!newData.exists() && ($para === auth.uid || $de === auth.uid)) || (newData.exists() && $de === auth.uid && root.child('contatos').child($para).child(auth.uid).exists() && root.child('contatos').child(auth.uid).child($para).exists() && !root.child('banidos').child(auth.uid).exists() && !((root.child('contagem').child(auth.uid).exists() && root.child('contagem').child(auth.uid).child('n').val() >= 5 && root.child('contagem').child(auth.uid).child('ts').val() > now - 86400000) || (root.child('contagem').child(auth.uid).child('menor').isNumber() && root.child('contagem').child(auth.uid).child('menor').val() > now - 86400000))))",
-          ".validate": "newData.hasChildren(['sala', 'ts'])",
-          "sala": { ".validate": "newData.isString() && newData.parent().parent().parent().parent().child('salas').child(newData.val()).child('membros').hasChildren([$para, $de])" },
-          "ts": { ".validate": "newData.val() === now" },
-          "$resto": { ".validate": false }
+          "$id": {
+            ".write": "auth != null && ((!newData.exists() && ($para === auth.uid || $de === auth.uid)) || (newData.exists() && !data.exists() && $de === auth.uid && root.child('usuarios_online').child($para).exists() && root.child('contatos').child($para).child(auth.uid).exists() && root.child('contatos').child(auth.uid).child($para).exists() && !root.child('banidos').child(auth.uid).exists() && !((root.child('contagem').child(auth.uid).exists() && root.child('contagem').child(auth.uid).child('n').val() >= 5 && root.child('contagem').child(auth.uid).child('ts').val() > now - 86400000) || (root.child('contagem').child(auth.uid).child('menor').isNumber() && root.child('contagem').child(auth.uid).child('menor').val() > now - 86400000))))",
+            ".validate": "newData.hasChildren(['c', 'ts'])",
+            "c": { ".validate": "newData.isString() && newData.val().length <= 4000000" },
+            "ts": { ".validate": "newData.val() === now" },
+            "$resto": { ".validate": false }
+          }
         }
       }
     },
@@ -222,10 +233,9 @@
         ".read": "auth != null && data.child('membros').child(auth.uid).exists()",
         ".write": "auth != null && !newData.exists() && data.child('membros').child(auth.uid).exists()",
         "membros": {
-          ".write": "auth != null && !data.parent().exists() && newData.child(auth.uid).exists() && (root.child('fila').child(auth.uid).exists() || (newData.parent().child('chamado').isString() && newData.parent().parent().parent().child('chamados').child(newData.parent().child('chamado').val()).child(auth.uid).child('sala').val() === $sala))",
+          ".write": "auth != null && !data.parent().exists() && newData.child(auth.uid).exists() && root.child('fila').child(auth.uid).exists()",
           "$membro": { ".validate": "newData.val() === true" }
         },
-        "chamado": { ".write": "auth != null && !data.parent().exists() && newData.parent().child('membros').child(auth.uid).exists()", ".validate": "newData.isString()" },
         "sinais": {
           "$de": {
             "$msg": {

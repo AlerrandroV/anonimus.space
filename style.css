@@ -55,7 +55,6 @@ main { flex: 1; display: flex; }
 	padding: 24px 20px 0;
 }
 
-#btn-avatar { margin-top: -8px; }
 .conta-campos { display: grid; gap: 16px; }
 .conta-campos[hidden] { display: none; }
 .conta-campos > .ajuda { margin-top: 0; }
@@ -65,24 +64,53 @@ main { flex: 1; display: flex; }
 .conta-rodape p { margin: 0 0 0 auto; padding: 0; text-align: right; }
 .perfil-quem { display: flex; align-items: center; gap: 16px; }
 
-/* ---------- Termos e início ---------- */
-.termos { border-radius: var(--raio); background: var(--bloco); }
-.termos summary {
+/* ---------- Cartão do perfil: o resto fica no painel ---------- */
+.cartao-perfil {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	min-height: 52px;
-	padding: 0 16px;
-	border-radius: var(--raio);
-	font-weight: 700;
-	list-style: none;
+	gap: 16px;
+	width: 100%;
+	padding: 16px;
+	border: 0;
+	border-radius: 24px;
+	background: var(--bloco);
+	text-align: left;
+	transition: background-color var(--rapido);
 }
-.termos summary::-webkit-details-marker { display: none; }
-.termos summary .icone { transition: transform var(--rapido); }
-.termos[open] summary .icone { transform: rotate(180deg); }
-.termos p { padding: 0 16px 14px; color: var(--texto-suave); font-size: .9375rem; }
-.termos strong { color: var(--texto); }
+.cartao-perfil:hover { background: var(--bloco-2); }
+.cartao-foto { position: relative; display: grid; place-items: center; flex-shrink: 0; width: 64px; height: 64px; overflow: hidden; border-radius: 50%; border-bottom-left-radius: 12%; background: var(--voce); color: var(--sobre-cor); }
+.cartao-foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cartao-texto { flex: 1; min-width: 0; }
+.cartao-texto strong { display: block; overflow: hidden; font-size: 1.125rem; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.cartao-texto span { display: block; color: var(--texto-suave); font-size: .9375rem; line-height: 1.4; }
+.cartao-editar { color: var(--voce-texto); font-weight: 700; }
+@media (max-width: 359px) {
+	.cartao-perfil { gap: 12px; padding: 12px; }
+	.cartao-foto { width: 48px; height: 48px; }
+	.cartao-texto span { font-size: .875rem; }
+}
 
+/* ---------- Painéis: sobem de baixo no celular ---------- */
+.folha { padding: 0; }
+.folha[open] { display: flex; flex-direction: column; max-height: min(90dvh, 820px); }
+.folha h2 { padding: 24px 24px 12px; }
+.folha-campos { display: flex; flex-direction: column; gap: 24px; padding: 8px 24px 16px; overflow-y: auto; overscroll-behavior: contain; }
+.folha-campos > * { flex-shrink: 0; }
+.folha-campos .campo :is(input, textarea) { background: var(--fundo); }
+.folha #btn-avatar { margin-top: -8px; }
+.folha-fim { padding: 12px 24px calc(20px + env(safe-area-inset-bottom)); border-top: 1px solid var(--linha); }
+.folha-fim .botao { width: 100%; }
+.termos { padding: 0 24px 16px; overflow-y: auto; overscroll-behavior: contain; }
+.termos:focus-visible { outline-offset: -3px; }
+.termos p { font-size: .9375rem; }
+.termos strong { color: var(--texto); }
+@media (max-width: 599px) {
+	.folha { width: 100%; max-width: none; margin: auto 0 0; border-radius: var(--raio-bloco) var(--raio-bloco) 0 0; }
+	.folha[open] { animation: subir 220ms ease-out; }
+	@keyframes subir { from { transform: translateY(40px); opacity: 0; } }
+}
+
+/* ---------- Termos e início ---------- */
 .comecar {
 	position: sticky;
 	bottom: 0;
@@ -92,7 +120,10 @@ main { flex: 1; display: flex; }
 	padding: 8px 20px calc(16px + env(safe-area-inset-bottom));
 	background: var(--fundo);
 }
-.aceite { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.aceite { display: flex; align-items: center; flex-wrap: wrap; column-gap: 5px; }
+.aceite label { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.link { min-height: 44px; padding: 0; border: 0; background: none; color: var(--texto); font-weight: 700; text-decoration: underline; }
+.comecar .nota { margin-top: 2px; }
 .aceite input {
 	appearance: none;
 	width: 26px;
@@ -145,6 +176,4 @@ main { flex: 1; display: flex; }
 	.perfil { gap: 28px; padding: 40px 32px; }
 	.comecar { position: static; margin: 0; padding: 0; }
 }
-/* Telas baixas: a barra fixa cobriria o formulário, então ela rola junto. */
-@media (max-height: 700px) { .comecar { position: static; } }
 @media (min-width: 900px) and (max-height: 640px) { .capa-encontro { display: none; } }

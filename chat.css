@@ -117,6 +117,21 @@
 .pedido-contato div { display: flex; gap: 8px; }
 .pedido-contato .botao { flex: 1; min-height: 44px; padding: 0 12px; }
 
+/* ---------- Conversa com um amigo ---------- */
+.chat:not([data-amigo]) :is(#btnApagar, #amigoNota), [data-amigo] :is(.pular, .contato) { display: none; }
+[data-estado="encerrado"] #btnApagar { display: none; }
+#amigoNota { display: none; padding: 12px 16px; border-radius: var(--raio); background: var(--bloco); color: var(--texto-suave); font-size: .9375rem; text-align: center; overflow-wrap: anywhere; }
+[data-amigo][data-offline] .rodape > * { display: none !important; }
+[data-amigo][data-offline] .rodape > #amigoNota { display: block !important; }
+.bolha-rodape { margin-top: 2px; font-size: .75rem; line-height: 1.5; text-align: right; }
+.bolha-rodape button { min-height: 44px; padding: 0 4px; border: 0; background: none; font-weight: 700; text-decoration: underline; }
+.image-bubble .bolha-rodape { padding: 2px 10px 4px; }
+[data-amigo] .audio-bubble { display: grid; grid-template-columns: repeat(4, auto); }
+.audio-bubble .bolha-rodape { grid-column: 1 / -1; margin: 0; padding: 0 8px; }
+#anteriores { align-self: center; flex-shrink: 0; min-height: 44px; }
+.botao-perigo { background: var(--voce); }
+.botao-perigo:hover { background: var(--voce-forte); }
+
 /* ---------- Conversa encerrada ---------- */
 .fim {
 	justify-items: center;
